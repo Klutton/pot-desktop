@@ -1,23 +1,129 @@
-use crate::config::get;
-use crate::config::StoreWrapper;
+use crate::config::{get, StoreWrapper};
 use crate::error::Error;
+use crate::window::text_translate;
 use crate::StringWrapper;
 use crate::APP;
 use log::{error, info};
-use serde_json::{json, Value};
-use std::io::Read;
+use serde_json::json;
+use std::collections::HashMap;
 use tauri::Manager;
 
 #[tauri::command]
 pub fn get_text(state: tauri::State<StringWrapper>) -> String {
-    return state.0.lock().unwrap().to_string();
+    state.0.lock().unwrap().to_string()
+}
+
+#[tauri::command]
+pub fn text_translate_cmd(text: String) {
+    text_translate(text);
 }
 
 #[tauri::command]
 pub fn reload_store() {
     let state = APP.get().unwrap().state::<StoreWrapper>();
     let mut store = state.0.lock().unwrap();
-    store.load().unwrap();
+    let _ = store.load();
+}
+
+#[tauri::command(async)]
+pub async fn http_stream_post(
+    window: tauri::Window,
+    request_id: String,
+    url: String,
+    headers: HashMap<String, String>,
+    body: String,
+) -> Result<(), Error> {
+    let event_name = format!("http-stream-{}", request_id);
+
+    let mut client_builder = reqwest::Client::builder();
+    if get("proxy_enable")
+        .and_then(|v| v.as_bool())
+        .unwrap_or(false)
+    {
+        if let Some(host) = get("proxy_host").and_then(|v| v.as_str().map(|s| s.to_string())) {
+            let port_opt = get("proxy_port").and_then(|v| {
+                v.as_i64()
+                    .or_else(|| v.as_str().and_then(|s| s.parse::<i64>().ok()))
+            });
+            if !host.is_empty() {
+                if let Some(port) = port_opt {
+                    let proxy_url = format!("http://{}:{}", host, port);
+                    if let Ok(mut proxy) = reqwest::Proxy::all(&proxy_url) {
+                        if let Some(no_proxy_str) =
+                            get("no_proxy").and_then(|v| v.as_str().map(|s| s.to_string()))
+                        {
+                            if !no_proxy_str.trim().is_empty() {
+                                proxy = proxy.no_proxy(reqwest::NoProxy::from_string(&no_proxy_str));
+                            }
+                        }
+                        client_builder = client_builder.proxy(proxy);
+                    }
+                }
+            }
+        }
+    }
+
+    let client = client_builder.build()?;
+    let mut req = client.post(&url).body(body);
+    for (k, v) in headers {
+        req = req.header(&k, &v);
+    }
+
+    let mut res = match req.send().await {
+        Ok(r) => r,
+        Err(e) => {
+            let _ = window.emit(
+                &event_name,
+                json!({ "type": "error", "message": e.to_string() }),
+            );
+            return Err(Error::Reqwest(e));
+        }
+    };
+
+    if !res.status().is_success() {
+        let status = res.status().as_u16();
+        let err_body = res.text().await.unwrap_or_default();
+        let msg = format!("Http Request Error\nHttp Status: {}\n{}", status, err_body);
+        let _ = window.emit(&event_name, json!({ "type": "error", "message": msg }));
+        return Ok(());
+    }
+
+    let mut pending: Vec<u8> = Vec::new();
+    while let Some(chunk) = res.chunk().await? {
+        pending.extend_from_slice(&chunk);
+        match std::str::from_utf8(&pending) {
+            Ok(valid) => {
+                if !valid.is_empty() {
+                    let _ = window.emit(&event_name, json!({ "type": "chunk", "data": valid }));
+                }
+                pending.clear();
+            }
+            Err(e) => {
+                let valid_len = e.valid_up_to();
+                if valid_len > 0 {
+                    let valid = std::str::from_utf8(&pending[..valid_len]).unwrap_or_default();
+                    let _ = window.emit(&event_name, json!({ "type": "chunk", "data": valid }));
+                }
+                if e.error_len().is_some() {
+                    // Invalid UTF-8 sequence; emit lossy and clear
+                    let lossy = String::from_utf8_lossy(&pending[valid_len..]).to_string();
+                    let _ = window.emit(&event_name, json!({ "type": "chunk", "data": lossy }));
+                    pending.clear();
+                } else {
+                    // Incomplete trailing multi-byte char; retain remaining bytes for next chunk
+                    pending = pending[valid_len..].to_vec();
+                }
+            }
+        }
+    }
+
+    if !pending.is_empty() {
+        let lossy = String::from_utf8_lossy(&pending).to_string();
+        let _ = window.emit(&event_name, json!({ "type": "chunk", "data": lossy }));
+    }
+
+    let _ = window.emit(&event_name, json!({ "type": "done" }));
+    Ok(())
 }
 
 #[tauri::command]
@@ -41,11 +147,8 @@ pub fn cut_image(left: u32, top: u32, width: u32, height: u32, app_handle: tauri
     let img2 = img.sub_image(left, top, width, height);
     app_cache_dir_path.pop();
     app_cache_dir_path.push("pot_screenshot_cut.png");
-    match img2.to_image().save(&app_cache_dir_path) {
-        Ok(_) => {}
-        Err(e) => {
-            error!("{:?}", e.to_string());
-        }
+    if let Err(e) = img2.to_image().save(&app_cache_dir_path) {
+        error!("{:?}", e.to_string());
     }
 }
 
@@ -59,19 +162,21 @@ pub fn get_base64(app_handle: tauri::AppHandle) -> String {
     app_cache_dir_path.push(&app_handle.config().tauri.bundle.identifier);
     app_cache_dir_path.push("pot_screenshot_cut.png");
     if !app_cache_dir_path.exists() {
-        return "".to_string();
+        return String::new();
     }
-    let mut file = File::open(app_cache_dir_path).unwrap();
-    let mut vec = Vec::new();
-    match file.read_to_end(&mut vec) {
-        Ok(_) => {}
+    let mut file = match File::open(app_cache_dir_path) {
+        Ok(f) => f,
         Err(e) => {
             error!("{:?}", e.to_string());
-            return "".to_string();
+            return String::new();
         }
+    };
+    let mut vec = Vec::new();
+    if let Err(e) = file.read_to_end(&mut vec) {
+        error!("{:?}", e.to_string());
+        return String::new();
     }
-    let base64 = general_purpose::STANDARD.encode(&vec);
-    base64.replace("\r\n", "")
+    general_purpose::STANDARD.encode(&vec).replace("\r\n", "")
 }
 
 #[tauri::command]
@@ -97,18 +202,20 @@ pub fn copy_img(app_handle: tauri::AppHandle, width: usize, height: usize) -> Re
 
 #[tauri::command]
 pub fn set_proxy() -> Result<bool, ()> {
-    let host = match get("proxy_host") {
-        Some(v) => v.as_str().unwrap().to_string(),
+    let host = match get("proxy_host").and_then(|v| v.as_str().map(|s| s.to_string())) {
+        Some(v) if !v.is_empty() => v,
+        _ => return Err(()),
+    };
+    let port = match get("proxy_port").and_then(|v| {
+        v.as_i64()
+            .or_else(|| v.as_str().and_then(|s| s.parse::<i64>().ok()))
+    }) {
+        Some(v) => v,
         None => return Err(()),
     };
-    let port = match get("proxy_port") {
-        Some(v) => v.as_i64().unwrap(),
-        None => return Err(()),
-    };
-    let no_proxy = match get("no_proxy") {
-        Some(v) => v.as_str().unwrap().to_string(),
-        None => return Err(()),
-    };
+    let no_proxy = get("no_proxy")
+        .and_then(|v| v.as_str().map(|s| s.to_string()))
+        .unwrap_or_else(|| "localhost,127.0.0.1".to_string());
     let proxy = format!("http://{}:{}", host, port);
 
     std::env::set_var("http_proxy", &proxy);
@@ -125,94 +232,6 @@ pub fn unset_proxy() -> Result<bool, ()> {
     std::env::remove_var("all_proxy");
     std::env::remove_var("no_proxy");
     Ok(true)
-}
-
-#[tauri::command]
-pub fn install_plugin(path_list: Vec<String>) -> Result<i32, Error> {
-    let mut success_count = 0;
-
-    for path in path_list {
-        if !path.ends_with("potext") {
-            continue;
-        }
-        let path = std::path::Path::new(&path);
-        let file_name = path.file_name().unwrap().to_str().unwrap();
-        let file_name = file_name.replace(".potext", "");
-        if !file_name.starts_with("plugin") {
-            return Err(Error::Error(
-                "Invalid Plugin: file name must start with plugin".into(),
-            ));
-        }
-
-        let mut zip = zip::ZipArchive::new(std::fs::File::open(path)?)?;
-        #[allow(unused_mut)]
-        let mut plugin_type: String;
-        if let Ok(mut info) = zip.by_name("info.json") {
-            let mut content = String::new();
-            info.read_to_string(&mut content)?;
-            let json: serde_json::Value = serde_json::from_str(&content)?;
-            plugin_type = json["plugin_type"]
-                .as_str()
-                .ok_or(Error::Error("can't find plugin type in info.json".into()))?
-                .to_string();
-        } else {
-            return Err(Error::Error("Invalid Plugin: miss info.json".into()));
-        }
-        if zip.by_name("main.js").is_err() {
-            return Err(Error::Error("Invalid Plugin: miss main.js".into()));
-        }
-        let config_path = dirs::config_dir().unwrap();
-        let config_path =
-            config_path.join(APP.get().unwrap().config().tauri.bundle.identifier.clone());
-        let config_path = config_path.join("plugins");
-        let config_path = config_path.join(plugin_type);
-        let plugin_path = config_path.join(file_name);
-        std::fs::create_dir_all(&config_path)?;
-        zip.extract(&plugin_path)?;
-
-        success_count += 1;
-    }
-    Ok(success_count)
-}
-
-#[tauri::command]
-pub fn run_binary(
-    plugin_type: String,
-    plugin_name: String,
-    cmd_name: String,
-    args: Vec<String>,
-) -> Result<Value, Error> {
-    #[cfg(target_os = "windows")]
-    use std::os::windows::process::CommandExt;
-    use std::process::Command;
-
-    let config_path = dirs::config_dir().unwrap();
-    let config_path = config_path.join(APP.get().unwrap().config().tauri.bundle.identifier.clone());
-    let config_path = config_path.join("plugins");
-    let config_path = config_path.join(plugin_type);
-    let plugin_path = config_path.join(plugin_name);
-
-    #[cfg(target_os = "windows")]
-    let mut cmd = Command::new(&cmd_name);
-    #[cfg(target_os = "windows")]
-    let cmd = cmd.creation_flags(0x08000000);
-    #[cfg(not(target_os = "windows"))]
-    let mut cmd = Command::new(&cmd_name);
-
-    let output = cmd.args(args).current_dir(plugin_path).output()?;
-    Ok(json!({
-        "stdout": String::from_utf8_lossy(&output.stdout).to_string(),
-        "stderr": String::from_utf8_lossy(&output.stderr).to_string(),
-        "status": output.status.code().unwrap_or(-1),
-    }))
-}
-
-#[tauri::command]
-pub fn font_list() -> Result<Vec<String>, Error> {
-    use font_kit::source::SystemSource;
-    let source = SystemSource::new();
-
-    Ok(source.all_families()?)
 }
 
 #[tauri::command]

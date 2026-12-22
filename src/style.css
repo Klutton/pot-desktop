@@ -25,3 +25,132 @@ html {
 *::-webkit-scrollbar-thumb:hover {
     background: #c0c1c550;
 }
+
+.pot-markdown {
+    line-height: 1.6;
+    word-break: break-word;
+    user-select: text;
+    -webkit-user-select: text;
+}
+
+.pot-markdown > *:first-child {
+    margin-top: 0;
+}
+
+.pot-markdown > *:last-child {
+    margin-bottom: 0;
+}
+
+.pot-markdown p {
+    margin: 0.35em 0;
+}
+
+.pot-markdown h1,
+.pot-markdown h2,
+.pot-markdown h3,
+.pot-markdown h4 {
+    font-weight: 700;
+    line-height: 1.35;
+    margin: 0.5em 0 0.25em;
+}
+
+.pot-markdown h1 {
+    font-size: 1.2em;
+}
+
+.pot-markdown h2 {
+    font-size: 1.12em;
+}
+
+.pot-markdown h3,
+.pot-markdown h4 {
+    font-size: 1.04em;
+}
+
+.pot-markdown ul {
+    list-style-type: disc;
+    padding-left: 1.35em;
+    margin: 0.3em 0;
+}
+
+.pot-markdown ol {
+    list-style-type: decimal;
+    padding-left: 1.35em;
+    margin: 0.3em 0;
+}
+
+.pot-markdown li {
+    margin: 0.15em 0;
+}
+
+.pot-markdown li > p {
+    margin: 0.15em 0;
+}
+
+.pot-markdown strong {
+    font-weight: 700;
+}
+
+.pot-markdown em {
+    font-style: italic;
+}
+
+.pot-markdown code {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-size: 0.88em;
+    background: rgba(128, 128, 128, 0.18);
+    padding: 0.1em 0.35em;
+    border-radius: 4px;
+}
+
+.pot-markdown pre {
+    background: rgba(128, 128, 128, 0.14);
+    padding: 0.55em 0.75em;
+    border-radius: 6px;
+    overflow-x: auto;
+    margin: 0.4em 0;
+}
+
+.pot-markdown pre code {
+    background: transparent;
+    padding: 0;
+    font-size: 0.86em;
+}
+
+.pot-markdown blockquote {
+    border-left: 3px solid rgba(128, 128, 128, 0.45);
+    padding-left: 0.7em;
+    margin: 0.35em 0;
+    opacity: 0.85;
+}
+
+.pot-markdown hr {
+    border: none;
+    border-top: 1px solid rgba(128, 128, 128, 0.28);
+    margin: 0.5em 0;
+}
+
+.pot-markdown table {
+    border-collapse: collapse;
+    width: 100%;
+    margin: 0.4em 0;
+    font-size: 0.92em;
+}
+
+.pot-markdown th,
+.pot-markdown td {
+    border: 1px solid rgba(128, 128, 128, 0.3);
+    padding: 0.25em 0.5em;
+    text-align: left;
+}
+
+.pot-markdown th {
+    font-weight: 600;
+    background: rgba(128, 128, 128, 0.12);
+}
+
+.pot-markdown a {
+    color: hsl(var(--nextui-primary));
+    text-decoration: underline;
+    cursor: pointer;
+}

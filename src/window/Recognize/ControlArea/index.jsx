@@ -1,6 +1,6 @@
 import { Dropdown, DropdownItem, DropdownMenu, DropdownTrigger, Button } from '@nextui-org/react';
 import { atom, useAtom, useSetAtom, useAtomValue } from 'jotai';
-import { fetch, Body } from '@tauri-apps/api/http';
+import { invoke } from '@tauri-apps/api/tauri';
 import { useTranslation } from 'react-i18next';
 import { HiTranslate } from 'react-icons/hi';
 import { GiCycle } from 'react-icons/gi';
@@ -10,15 +10,8 @@ import * as builtinService from '../../../services/recognize';
 import { languageList } from '../../../utils/language';
 import { useConfig } from '../../../hooks';
 import { textAtom } from '../TextArea';
-import { pluginListAtom } from '..';
 import { osType } from '../../../utils/env';
-import {
-    ServiceSourceType,
-    getServiceSouceType,
-    getServiceName,
-    INSTANCE_NAME_CONFIG_KEY,
-    getDisplayInstanceName,
-} from '../../../utils/service_instance';
+import { getServiceName, INSTANCE_NAME_CONFIG_KEY, getDisplayInstanceName } from '../../../utils/service_instance';
 
 export const currentServiceInstanceKeyAtom = atom();
 export const languageAtom = atom();
@@ -26,9 +19,7 @@ export const recognizeFlagAtom = atom();
 
 export default function ControlArea(props) {
     const { serviceInstanceConfigMap, serviceInstanceList } = props;
-    const pluginList = useAtomValue(pluginListAtom);
     const [recognizeLanguage] = useConfig('recognize_language', 'auto');
-    const [serverPort] = useConfig('server_port', 60828);
     const setRecognizeFlag = useSetAtom(recognizeFlagAtom);
     const [currentServiceInstanceKey, setCurrentServiceInstanceKey] = useAtom(currentServiceInstanceKeyAtom);
     const [language, setLanguage] = useAtom(languageAtom);
@@ -40,8 +31,14 @@ export default function ControlArea(props) {
         return getDisplayInstanceName(instanceConfig[INSTANCE_NAME_CONFIG_KEY], serviceNameSupplier);
     }
 
+    function getIcon(instanceKey) {
+        const svcName = getServiceName(instanceKey);
+        const icon = builtinService[svcName]?.info?.icon;
+        return icon === 'system' ? `logo/${osType}.svg` : icon;
+    }
+
     useEffect(() => {
-        if (serviceInstanceList) {
+        if (serviceInstanceList && serviceInstanceList.length > 0) {
             setCurrentServiceInstanceKey(serviceInstanceList[0]);
         }
         if (recognizeLanguage) {
@@ -51,7 +48,7 @@ export default function ControlArea(props) {
 
     return (
         <div className='flex justify-between px-[12px] h-full'>
-            {currentServiceInstanceKey && (
+            {currentServiceInstanceKey && builtinService[getServiceName(currentServiceInstanceKey)] && (
                 <Dropdown>
                     <DropdownTrigger>
                         <Button
@@ -59,61 +56,30 @@ export default function ControlArea(props) {
                             variant='bordered'
                             size='sm'
                             startContent={
-                                <img
-                                    className='h-[16px] w-[16px] my-auto'
-                                    src={
-                                        getServiceSouceType(currentServiceInstanceKey) === ServiceSourceType.PLUGIN
-                                            ? pluginList[getServiceName(currentServiceInstanceKey)].icon
-                                            : builtinService[getServiceName(currentServiceInstanceKey)].info.icon ===
-                                                'system'
-                                              ? `logo/${osType}.svg`
-                                              : builtinService[getServiceName(currentServiceInstanceKey)].info.icon
-                                    }
-                                />
+                                <img className='h-[16px] w-[16px] my-auto' src={getIcon(currentServiceInstanceKey)} />
                             }
                         >
-                            {getServiceSouceType(currentServiceInstanceKey) === ServiceSourceType.PLUGIN
-                                ? getInstanceName(
-                                      currentServiceInstanceKey,
-                                      () => pluginList[getServiceName(currentServiceInstanceKey)].display
-                                  )
-                                : getInstanceName(currentServiceInstanceKey, () =>
-                                      t(`services.recognize.${currentServiceInstanceKey}.title`)
-                                  )}
+                            {getInstanceName(currentServiceInstanceKey, () =>
+                                t(`services.recognize.${getServiceName(currentServiceInstanceKey)}.title`)
+                            )}
                         </Button>
                     </DropdownTrigger>
                     <DropdownMenu
                         aria-label='service name'
                         className='max-h-[70vh] overflow-y-auto'
-                        onAction={(key) => {
-                            setCurrentServiceInstanceKey(key);
-                        }}
+                        onAction={(key) => setCurrentServiceInstanceKey(key)}
                     >
                         {serviceInstanceList.map((instanceKey) => {
+                            const svcName = getServiceName(instanceKey);
+                            if (!builtinService[svcName]) return null;
                             return (
                                 <DropdownItem
                                     key={instanceKey}
                                     startContent={
-                                        <img
-                                            className='h-[16px] w-[16px] my-auto'
-                                            src={
-                                                getServiceSouceType(instanceKey) === ServiceSourceType.PLUGIN
-                                                    ? pluginList[getServiceName(instanceKey)].icon
-                                                    : builtinService[getServiceName(instanceKey)].info.icon === 'system'
-                                                      ? `logo/${osType}.svg`
-                                                      : builtinService[getServiceName(instanceKey)].info.icon
-                                            }
-                                        />
+                                        <img className='h-[16px] w-[16px] my-auto' src={getIcon(instanceKey)} />
                                     }
                                 >
-                                    {getServiceSouceType(instanceKey) === ServiceSourceType.PLUGIN
-                                        ? getInstanceName(
-                                              instanceKey,
-                                              () => pluginList[getServiceName(instanceKey)].display
-                                          )
-                                        : getInstanceName(instanceKey, () =>
-                                              t(`services.recognize.${instanceKey}.title`)
-                                          )}
+                                    {getInstanceName(instanceKey, () => t(`services.recognize.${svcName}.title`))}
                                 </DropdownItem>
                             );
                         })}
@@ -123,25 +89,19 @@ export default function ControlArea(props) {
             {language && (
                 <Dropdown>
                     <DropdownTrigger>
-                        <Button
-                            className='my-auto'
-                            variant='bordered'
-                            size='sm'
-                        >
+                        <Button className='my-auto' variant='bordered' size='sm'>
                             {t(`languages.${language}`)}
                         </Button>
                     </DropdownTrigger>
                     <DropdownMenu
                         aria-label='language'
                         className='max-h-[70vh] overflow-y-auto'
-                        onAction={(key) => {
-                            setLanguage(key);
-                        }}
+                        onAction={(key) => setLanguage(key)}
                     >
                         <DropdownItem key='auto'>{t('languages.auto')}</DropdownItem>
-                        {languageList.map((name) => {
-                            return <DropdownItem key={name}>{t(`languages.${name}`)}</DropdownItem>;
-                        })}
+                        {languageList.map((name) => (
+                            <DropdownItem key={name}>{t(`languages.${name}`)}</DropdownItem>
+                        ))}
                     </DropdownMenu>
                 </Dropdown>
             )}
@@ -151,9 +111,7 @@ export default function ControlArea(props) {
                 size='sm'
                 className='my-auto'
                 startContent={<GiCycle className='text-[16px]' />}
-                onPress={() => {
-                    setRecognizeFlag(nanoid());
-                }}
+                onPress={() => setRecognizeFlag(nanoid())}
             >
                 {t('recognize.recognize')}
             </Button>
@@ -165,11 +123,7 @@ export default function ControlArea(props) {
                 startContent={<HiTranslate className='text-[16px]' />}
                 onPress={async () => {
                     if (text) {
-                        void fetch(`http://127.0.0.1:${serverPort}/translate`, {
-                            method: 'POST',
-                            body: Body.text(text),
-                            responseType: 2,
-                        });
+                        await invoke('text_translate_cmd', { text });
                     }
                 }}
             >

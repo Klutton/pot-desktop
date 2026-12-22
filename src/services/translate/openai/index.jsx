@@ -1,150 +1,209 @@
 import { fetch, Body } from '@tauri-apps/api/http';
+import { invoke } from '@tauri-apps/api/tauri';
+import { listen } from '@tauri-apps/api/event';
+import { nanoid } from 'nanoid';
 import { Language } from './info';
 import { defaultRequestArguments } from './Config';
+import { store } from '../../../utils/store';
+import { resolveOpenAIChatUrl, stripThinkTags, createSseParser } from '../../../utils/openai_url';
+import {
+    PROMPT_PRESETS_CONFIG_KEY,
+    ACTIVE_PROMPT_CONFIG_KEY,
+    DEFAULT_PROMPT_PRESETS,
+    resolvePromptPreset,
+} from '../../../utils/prompt_presets';
 
-export async function translate(text, from, to, options) {
-    const { config, setResult, detect } = options;
-
-    let { service, requestPath, model, apiKey, stream, promptList, requestArguments } = config;
-
-    if (!/https?:\/\/.+/.test(requestPath)) {
-        requestPath = `https://${requestPath}`;
+function cleanFinalText(text) {
+    let target = stripThinkTags(text, false).trim();
+    if (target.startsWith('"') && target.endsWith('"') && target.length >= 2) {
+        target = target.slice(1, -1).trim();
     }
-    const apiUrl = new URL(requestPath);
+    return target;
+}
 
-    // in openai like api, /v1 is not required
-    if (service === 'openai' && !apiUrl.pathname.endsWith('/chat/completions')) {
-        // not openai like, populate completion endpoint
-        apiUrl.pathname += apiUrl.pathname.endsWith('/') ? '' : '/';
-        apiUrl.pathname += 'v1/chat/completions';
-    }
+async function streamViaRustProxy(url, headers, bodyObj, onContent) {
+    const requestId = nanoid();
+    const parser = createSseParser(onContent);
 
-    // 兼容旧版
-    if (promptList === undefined) {
-        promptList = [
-            {
-                role: 'system',
-                content:
-                    'You are a professional translation engine, please translate the text into a colloquial, professional, elegant and fluent content, without the style of machine translation. You must only translate the text content, never interpret it.',
-            },
-            { role: 'user', content: `Translate into $to:\n"""\n$text\n"""` },
-        ];
-    }
-
-    promptList = promptList.map((item) => {
-        return {
-            ...item,
-            content: item.content
-                .replaceAll('$text', text)
-                .replaceAll('$from', from)
-                .replaceAll('$to', to)
-                .replaceAll('$detect', Language[detect]),
+    return await new Promise(async (resolve, reject) => {
+        let settled = false;
+        const finish = (fn, arg) => {
+            if (settled) return;
+            settled = true;
+            unlisten();
+            fn(arg);
         };
-    });
 
-    const headers =
-        service === 'openai'
-            ? {
-                  'Content-Type': 'application/json',
-                  Authorization: `Bearer ${apiKey}`,
-              }
-            : {
-                  'Content-Type': 'application/json',
-                  'api-key': apiKey,
-              };
+        const unlisten = await listen(`http-stream-${requestId}`, (event) => {
+            const payload = event.payload;
+            if (!payload) return;
+            if (payload.type === 'chunk') {
+                parser.feed(payload.data || '');
+            } else if (payload.type === 'done') {
+                parser.flush();
+                finish(resolve);
+            } else if (payload.type === 'error') {
+                finish(reject, new Error(payload.message || 'Stream error'));
+            }
+        });
+
+        invoke('http_stream_post', {
+            requestId,
+            url,
+            headers,
+            body: JSON.stringify(bodyObj),
+        }).catch((err) => {
+            finish(reject, new Error(String(err)));
+        });
+    });
+}
+
+async function streamViaWebFetch(url, headers, bodyObj, onContent) {
+    const res = await window.fetch(url, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify(bodyObj),
+    });
+    if (!res.ok) {
+        const errText = await res.text().catch(() => '');
+        const brief = errText.length > 300 ? errText.slice(0, 300) + '...' : errText;
+        throw `Http Request Error\nHttp Status: ${res.status}\n${brief}`;
+    }
+    if (!res.body) {
+        throw 'Empty response body in stream mode';
+    }
+
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder('utf-8');
+    const parser = createSseParser(onContent);
+
+    try {
+        while (true) {
+            const { done, value } = await reader.read();
+            if (done) {
+                parser.feed(decoder.decode());
+                parser.flush();
+                break;
+            }
+            parser.feed(decoder.decode(value, { stream: true }));
+        }
+    } finally {
+        reader.releaseLock();
+    }
+}
+
+async function resolvePromptMessages(config, optionsPromptList) {
+    if (Array.isArray(optionsPromptList) && optionsPromptList.length > 0) {
+        return optionsPromptList;
+    }
+    const storedPresets = (await store.get(PROMPT_PRESETS_CONFIG_KEY)) ?? DEFAULT_PROMPT_PRESETS;
+    const pinnedId = config.promptPresetId && config.promptPresetId !== 'global' ? config.promptPresetId : null;
+    const globalActiveId = (await store.get(ACTIVE_PROMPT_CONFIG_KEY)) ?? 'academic';
+    const preferredId = pinnedId || globalActiveId;
+    const preset = resolvePromptPreset(storedPresets, preferredId);
+    if (preset?.promptList?.length > 0) {
+        return preset.promptList;
+    }
+    if (Array.isArray(config.promptList) && config.promptList.length > 0) {
+        return config.promptList;
+    }
+    return DEFAULT_PROMPT_PRESETS[0].promptList;
+}
+
+export async function translate(text, from, to, options = {}) {
+    const { config = {}, setResult, detect, promptList: overridePromptList } = options;
+
+    let {
+        service = 'openai',
+        requestPath = 'https://api.openai.com/v1/chat/completions',
+        model = 'gpt-4o-mini',
+        apiKey = '',
+        stream = true,
+        requestArguments,
+    } = config;
+
+    const apiUrl = resolveOpenAIChatUrl(requestPath, service);
+    const promptList = await resolvePromptMessages(config, overridePromptList);
+
+    const detectedName = (detect && Language[detect]) || from || 'Auto';
+    const messages = promptList.map((item) => ({
+        role: item.role,
+        content: item.content
+            .replaceAll('$text', text)
+            .replaceAll('$from', from)
+            .replaceAll('$to', to)
+            .replaceAll('$detect', detectedName),
+    }));
+
+    const headers = { 'Content-Type': 'application/json' };
+    if (service === 'azure') {
+        if (apiKey) headers['api-key'] = apiKey;
+    } else {
+        if (apiKey) headers['Authorization'] = `Bearer ${apiKey}`;
+    }
+
+    let extraArgs = {};
+    try {
+        extraArgs = JSON.parse(requestArguments || defaultRequestArguments);
+    } catch {
+        throw 'Invalid Request Arguments JSON';
+    }
+
     const body = {
-        ...JSON.parse(requestArguments ?? defaultRequestArguments),
-        stream: stream,
-        messages: promptList,
+        ...extraArgs,
+        stream: Boolean(stream),
+        messages,
     };
     if (service === 'openai') {
-        body['model'] = model;
+        body.model = model;
     }
+
     if (stream) {
-        const res = await window.fetch(apiUrl.href, {
-            method: 'POST',
-            headers: headers,
-            body: JSON.stringify(body),
-        });
-        if (res.ok) {
-            let target = '';
-            const reader = res.body.getReader();
-            try {
-                let temp = '';
-                while (true) {
-                    const { done, value } = await reader.read();
-                    if (done) {
-                        setResult(target.trim());
-                        return target.trim();
-                    }
-                    const str = new TextDecoder().decode(value);
-                    let datas = str.split('data:');
-                    for (let data of datas) {
-                        if (data.trim() !== '' && data.trim() !== '[DONE]') {
-                            try {
-                                if (temp !== '') {
-                                    data = temp + data.trim();
-                                    let result = JSON.parse(data.trim());
-                                    if (result.choices[0].delta.content) {
-                                        target += result.choices[0].delta.content;
-                                        if (setResult) {
-                                            setResult(target + '_');
-                                        } else {
-                                            return '[STREAM]';
-                                        }
-                                    }
-                                    temp = '';
-                                } else {
-                                    let result = JSON.parse(data.trim());
-                                    if (result.choices[0].delta.content) {
-                                        target += result.choices[0].delta.content;
-                                        if (setResult) {
-                                            setResult(target + '_');
-                                        } else {
-                                            return '[STREAM]';
-                                        }
-                                    }
-                                }
-                            } catch {
-                                temp = data.trim();
-                            }
-                        }
-                    }
-                }
-            } finally {
-                reader.releaseLock();
-            }
-        } else {
-            throw `Http Request Error\nHttp Status: ${res.status}\n${JSON.stringify(res.data)}`;
-        }
-    } else {
-        let res = await fetch(apiUrl.href, {
-            method: 'POST',
-            headers: headers,
-            body: Body.json(body),
-        });
-        if (res.ok) {
-            let result = res.data;
-            const { choices } = result;
-            if (choices) {
-                let target = choices[0].message.content.trim();
-                if (target) {
-                    if (target.startsWith('"')) {
-                        target = target.slice(1);
-                    }
-                    if (target.endsWith('"')) {
-                        target = target.slice(0, -1);
-                    }
-                    return target.trim();
-                } else {
-                    throw JSON.stringify(choices);
+        let rawTarget = '';
+        let abortedForTest = false;
+        const onContent = (piece) => {
+            rawTarget += piece;
+            if (setResult) {
+                const display = stripThinkTags(rawTarget, true);
+                if (display) {
+                    setResult(display);
                 }
             } else {
-                throw JSON.stringify(result);
+                abortedForTest = true;
             }
+        };
+
+        const proxyEnable = await store.get('proxy_enable');
+        if (proxyEnable) {
+            await streamViaRustProxy(apiUrl, headers, body, onContent);
         } else {
-            throw `Http Request Error\nHttp Status: ${res.status}\n${JSON.stringify(res.data)}`;
+            await streamViaWebFetch(apiUrl, headers, body, onContent);
         }
+
+        const finalResult = cleanFinalText(rawTarget);
+        if (setResult) {
+            setResult(finalResult);
+        }
+        return finalResult || (abortedForTest ? '[STREAM]' : '');
+    }
+
+    const res = await fetch(apiUrl, {
+        method: 'POST',
+        headers,
+        body: Body.json(body),
+    });
+
+    if (res.ok) {
+        const result = res.data;
+        const content = result?.choices?.[0]?.message?.content;
+        if (typeof content === 'string' && content.trim()) {
+            return cleanFinalText(content);
+        }
+        throw JSON.stringify(result);
+    } else {
+        const raw = typeof res.data === 'string' ? res.data : JSON.stringify(res.data);
+        const brief = raw && raw.length > 300 ? raw.slice(0, 300) + '...' : raw;
+        throw `Http Request Error\nHttp Status: ${res.status}\n${brief}`;
     }
 }
 

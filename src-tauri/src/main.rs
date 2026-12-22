@@ -2,38 +2,29 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod backup;
-mod clipboard;
 mod cmd;
 mod config;
 mod error;
 mod hotkey;
-mod lang_detect;
 mod screenshot;
-mod server;
 mod system_ocr;
 mod tray;
-mod updater;
 mod window;
 
 use backup::*;
-use clipboard::*;
 use cmd::*;
 use config::*;
 use hotkey::*;
-use lang_detect::*;
 use log::info;
 use once_cell::sync::OnceCell;
 use screenshot::screenshot;
-use server::*;
 use std::sync::Mutex;
 use system_ocr::*;
 use tauri::api::notification::Notification;
 use tauri::Manager;
 use tauri_plugin_log::LogTarget;
 use tray::*;
-use updater::check_update;
 use window::config_window;
-use window::updater_window;
 
 // Global AppHandle
 pub static APP: OnceCell<tauri::AppHandle> = OnceCell::new();
@@ -44,12 +35,11 @@ pub struct StringWrapper(pub Mutex<String>);
 fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _, cwd| {
-            Notification::new(&app.config().tauri.bundle.identifier)
+            let _ = Notification::new(&app.config().tauri.bundle.identifier)
                 .title("The program is already running. Please do not start it again!")
                 .body(cwd)
                 .icon("pot")
-                .show()
-                .unwrap();
+                .show();
         }))
         .plugin(
             tauri_plugin_log::Builder::default()
@@ -65,7 +55,7 @@ fn main() {
         .plugin(tauri_plugin_fs_watch::init())
         .system_tray(tauri::SystemTray::new())
         .setup(|app| {
-            info!("============== Start App ==============");
+            info!("============== Start Pot Lite ==============");
             #[cfg(target_os = "macos")]
             {
                 app.set_activation_policy(tauri::ActivationPolicy::Accessory);
@@ -80,79 +70,51 @@ fn main() {
             init_config(app);
             // Check First Run
             if is_first_run() {
-                // Open Config Window
                 info!("First Run, opening config window");
                 config_window();
             }
-            app.manage(StringWrapper(Mutex::new("".to_string())));
+            app.manage(StringWrapper(Mutex::new(String::new())));
             // Update Tray Menu
-            update_tray(app.app_handle(), "".to_string(), "".to_string());
-            // Start http server
-            start_server();
+            update_tray(app.app_handle(), String::new(), String::new());
             // Register Global Shortcut
-            match register_shortcut("all") {
-                Ok(()) => {}
-                Err(e) => Notification::new(app.config().tauri.bundle.identifier.clone())
+            if let Err(e) = register_shortcut("all") {
+                let _ = Notification::new(app.config().tauri.bundle.identifier.clone())
                     .title("Failed to register global shortcut")
                     .body(&e)
                     .icon("pot")
-                    .show()
-                    .unwrap(),
+                    .show();
             }
-            match get("proxy_enable") {
-                Some(v) => {
-                    if v.as_bool().unwrap() && get("proxy_host").map_or(false, |host| !host.as_str().unwrap().is_empty()) {
-                        let _ = set_proxy();
-                    }
-                }
-                None => {}
+            if get("proxy_enable")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(false)
+                && get("proxy_host")
+                    .and_then(|h| h.as_str().map(|s| !s.is_empty()))
+                    .unwrap_or(false)
+            {
+                let _ = set_proxy();
             }
-            // Check Update
-            check_update(app.handle());
-            if let Some(engine) = get("translate_detect_engine") {
-                if engine.as_str().unwrap() == "local" {
-                    init_lang_detect();
-                }
-            }
-            let clipboard_monitor = match get("clipboard_monitor") {
-                Some(v) => v.as_bool().unwrap(),
-                None => {
-                    set("clipboard_monitor", false);
-                    false
-                }
-            };
-            app.manage(ClipboardMonitorEnableWrapper(Mutex::new(
-                clipboard_monitor.to_string(),
-            )));
-            start_clipboard_monitor(app.handle());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
             reload_store,
             get_text,
+            text_translate_cmd,
+            http_stream_post,
             cut_image,
             get_base64,
             copy_img,
             system_ocr,
             set_proxy,
             unset_proxy,
-            run_binary,
             open_devtools,
             register_shortcut_by_frontend,
             update_tray,
-            updater_window,
             screenshot,
-            lang_detect,
-            webdav,
-            local,
-            install_plugin,
-            font_list,
-            aliyun
+            local
         ])
         .on_system_tray_event(tray_event_handler)
         .build(tauri::generate_context!())
         .expect("error while running tauri application")
-        // 窗口关闭不退出
         .run(|_app_handle, event| {
             if let tauri::RunEvent::ExitRequested { api, .. } = event {
                 api.prevent_exit();

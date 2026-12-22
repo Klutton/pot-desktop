@@ -1,18 +1,13 @@
 import { INSTANCE_NAME_CONFIG_KEY } from '../../../utils/service_instance';
-import { DropdownTrigger } from '@nextui-org/react';
-import { Input, Button } from '@nextui-org/react';
-import { DropdownMenu } from '@nextui-org/react';
-import { DropdownItem } from '@nextui-org/react';
+import { Input, Button, Dropdown, DropdownTrigger, DropdownMenu, DropdownItem } from '@nextui-org/react';
 import toast, { Toaster } from 'react-hot-toast';
 import { useTranslation } from 'react-i18next';
-import { Dropdown } from '@nextui-org/react';
-import { open } from '@tauri-apps/api/shell';
 import React, { useState } from 'react';
 
 import { useConfig } from '../../../hooks/useConfig';
 import { useToastStyle } from '../../../hooks';
 import { translate } from './index';
-import { Language } from './index';
+import { Language } from './info';
 
 export function Config(props) {
     const { instanceKey, updateServiceList, onClose } = props;
@@ -21,14 +16,18 @@ export function Config(props) {
         instanceKey,
         {
             [INSTANCE_NAME_CONFIG_KEY]: t('services.translate.deepl.title'),
-            type: 'free',
+            type: 'api',
             authKey: '',
             customUrl: '',
         },
         { sync: false }
     );
-    const [isLoading, setIsLoading] = useState(false);
 
+    if (deeplConfig && deeplConfig.type !== 'api' && deeplConfig.type !== 'deeplx') {
+        setDeeplConfig({ ...deeplConfig, type: 'api' });
+    }
+
+    const [isLoading, setIsLoading] = useState(false);
     const toastStyle = useToastStyle();
 
     return (
@@ -44,9 +43,9 @@ export function Config(props) {
                             updateServiceList(instanceKey);
                             onClose();
                         },
-                        (e) => {
+                        (err) => {
                             setIsLoading(false);
-                            toast.error(t('config.service.test_failed') + e.toString(), { style: toastStyle });
+                            toast.error(t('config.service.test_failed') + ': ' + err.toString(), { style: toastStyle });
                         }
                     );
                 }}
@@ -61,7 +60,7 @@ export function Config(props) {
                         classNames={{
                             base: 'justify-between',
                             label: 'text-[length:--nextui-font-size-medium]',
-                            mainWrapper: 'max-w-[50%]',
+                            mainWrapper: 'max-w-[55%]',
                         }}
                         onValueChange={(value) => {
                             setDeeplConfig({
@@ -71,20 +70,6 @@ export function Config(props) {
                         }}
                     />
                 </div>
-                <div className={`config-item ${deeplConfig.type === 'free' && 'hidden'}`}>
-                    <h3 className='my-auto'>{t('services.help')}</h3>
-                    <Button
-                        onPress={() => {
-                            const url =
-                                deeplConfig.type === 'api'
-                                    ? 'https://pot-app.com/docs/api/translate/deepl.html'
-                                    : 'https://github.com/OwO-Network/DeepLX';
-                            open(url);
-                        }}
-                    >
-                        {t('services.help')}
-                    </Button>
-                </div>
                 <div className='config-item'>
                     <h3 className='my-auto'>{t('services.translate.deepl.type')}</h3>
                     <Dropdown>
@@ -93,7 +78,7 @@ export function Config(props) {
                         </DropdownTrigger>
                         <DropdownMenu
                             autoFocus='first'
-                            aria-label='app language'
+                            aria-label='deepl type'
                             onAction={(key) => {
                                 setDeeplConfig({
                                     ...deeplConfig,
@@ -101,9 +86,8 @@ export function Config(props) {
                                 });
                             }}
                         >
-                            <DropdownItem key='free'>{t(`services.translate.deepl.free`)}</DropdownItem>
-                            <DropdownItem key='api'>{t(`services.translate.deepl.api`)}</DropdownItem>
-                            <DropdownItem key='deeplx'>{t(`services.translate.deepl.deeplx`)}</DropdownItem>
+                            <DropdownItem key='api'>{t('services.translate.deepl.api')}</DropdownItem>
+                            <DropdownItem key='deeplx'>{t('services.translate.deepl.deeplx')}</DropdownItem>
                         </DropdownMenu>
                     </Dropdown>
                 </div>
@@ -117,7 +101,7 @@ export function Config(props) {
                         classNames={{
                             base: 'justify-between',
                             label: 'text-[length:--nextui-font-size-medium]',
-                            mainWrapper: 'max-w-[50%]',
+                            mainWrapper: 'max-w-[55%]',
                         }}
                         onValueChange={(value) => {
                             setDeeplConfig({
@@ -131,12 +115,13 @@ export function Config(props) {
                     <Input
                         label={t('services.translate.deepl.custom_url')}
                         labelPlacement='outside-left'
+                        placeholder='http://127.0.0.1:1188/translate'
                         value={deeplConfig.customUrl}
                         variant='bordered'
                         classNames={{
                             base: 'justify-between',
                             label: 'text-[length:--nextui-font-size-medium]',
-                            mainWrapper: 'max-w-[50%]',
+                            mainWrapper: 'max-w-[55%]',
                         }}
                         onValueChange={(value) => {
                             setDeeplConfig({

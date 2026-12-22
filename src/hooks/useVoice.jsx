@@ -1,28 +1,80 @@
 import { useCallback } from 'react';
-let audioContext = new (window.AudioContext || window.webkitAudioContext)();
-let source = null;
+
+const speechLangMap = {
+    zh_cn: 'zh-CN',
+    zh_tw: 'zh-TW',
+    en: 'en-US',
+    ja: 'ja-JP',
+    ko: 'ko-KR',
+    fr: 'fr-FR',
+    es: 'es-ES',
+    ru: 'ru-RU',
+    de: 'de-DE',
+    it: 'it-IT',
+    tr: 'tr-TR',
+    pt_pt: 'pt-PT',
+    pt_br: 'pt-BR',
+    vi: 'vi-VN',
+    id: 'id-ID',
+    th: 'th-TH',
+    ms: 'ms-MY',
+    ar: 'ar-SA',
+    hi: 'hi-IN',
+    nb_no: 'nb-NO',
+    nn_no: 'nn-NO',
+    fa: 'fa-IR',
+    sv: 'sv-SE',
+    pl: 'pl-PL',
+    nl: 'nl-NL',
+    uk: 'uk-UA',
+    he: 'he-IL',
+};
+
+let audioContext = null;
+let audioSource = null;
 
 export const useVoice = () => {
-    const playOrStop = useCallback((data) => {
-        if (source) {
-            // 如果正在播放，停止播放
-            source.stop();
-            source.disconnect();
-            source = null;
-        } else {
-            // 如果没在播放，开始播放
-            audioContext.decodeAudioData(new Uint8Array(data).buffer, (buffer) => {
-                source = audioContext.createBufferSource();
-                source.buffer = buffer;
-                source.connect(audioContext.destination);
-                source.start();
-                source.onended = () => {
-                    source.disconnect();
-                    source = null;
+    const speak = useCallback((input, lang = 'en') => {
+        // Audio byte array playback (for dictionary pronunciations if any)
+        if (Array.isArray(input) || input instanceof Uint8Array) {
+            if (audioSource) {
+                audioSource.stop();
+                audioSource.disconnect();
+                audioSource = null;
+                return;
+            }
+            if (!audioContext) {
+                audioContext = new (window.AudioContext || window.webkitAudioContext)();
+            }
+            audioContext.decodeAudioData(new Uint8Array(input).buffer, (buffer) => {
+                audioSource = audioContext.createBufferSource();
+                audioSource.buffer = buffer;
+                audioSource.connect(audioContext.destination);
+                audioSource.start();
+                audioSource.onended = () => {
+                    audioSource.disconnect();
+                    audioSource = null;
                 };
             });
+            return;
         }
-    });
 
-    return playOrStop;
+        // Native Web Speech API TTS
+        if (typeof input === 'string') {
+            const text = input.trim();
+            if (!text) return;
+            if (!('speechSynthesis' in window)) {
+                throw new Error('Speech synthesis is not supported in this WebView');
+            }
+            if (window.speechSynthesis.speaking) {
+                window.speechSynthesis.cancel();
+                return;
+            }
+            const utterance = new SpeechSynthesisUtterance(text);
+            utterance.lang = speechLangMap[lang] || lang || 'en-US';
+            window.speechSynthesis.speak(utterance);
+        }
+    }, []);
+
+    return speak;
 };

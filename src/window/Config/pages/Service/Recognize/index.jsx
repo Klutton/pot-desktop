@@ -4,28 +4,18 @@ import toast, { Toaster } from 'react-hot-toast';
 import { useTranslation } from 'react-i18next';
 import React, { useState } from 'react';
 
-import { useToastStyle } from '../../../../../hooks';
-import SelectPluginModal from '../SelectPluginModal';
+import { useConfig, deleteKey, useToastStyle } from '../../../../../hooks';
 import { osType } from '../../../../../utils/env';
-import { useConfig, deleteKey } from '../../../../../hooks';
 import ServiceItem from './ServiceItem';
 import SelectModal from './SelectModal';
 import ConfigModal from './ConfigModal';
 
-export default function Recognize(props) {
-    const { pluginList } = props;
-    const {
-        isOpen: isSelectPluginOpen,
-        onOpen: onSelectPluginOpen,
-        onOpenChange: onSelectPluginOpenChange,
-    } = useDisclosure();
+export default function Recognize() {
     const { isOpen: isSelectOpen, onOpen: onSelectOpen, onOpenChange: onSelectOpenChange } = useDisclosure();
     const { isOpen: isConfigOpen, onOpen: onConfigOpen, onOpenChange: onConfigOpenChange } = useDisclosure();
     const [currentConfigKey, setCurrentConfigKey] = useState('system');
-    // now it's service instance list
     const [recognizeServiceInstanceList, setRecognizeServiceInstanceList] = useConfig('recognize_service_list', [
         'system',
-        'tesseract',
     ]);
 
     const { t } = useTranslation();
@@ -37,6 +27,7 @@ export default function Recognize(props) {
         result.splice(endIndex, 0, removed);
         return result;
     };
+
     const onDragEnd = async (result) => {
         if (!result.destination) return;
         const items = reorder(recognizeServiceInstanceList, result.source.index, result.destination.index);
@@ -47,17 +38,14 @@ export default function Recognize(props) {
         if (recognizeServiceInstanceList.length === 1) {
             toast.error(t('config.service.least'), { style: toastStyle });
             return;
-        } else {
-            setRecognizeServiceInstanceList(recognizeServiceInstanceList.filter((x) => x !== instanceKey));
-            deleteKey(instanceKey);
         }
+        setRecognizeServiceInstanceList(recognizeServiceInstanceList.filter((x) => x !== instanceKey));
+        deleteKey(instanceKey);
     };
+
     const updateServiceInstanceList = (instanceKey) => {
-        if (recognizeServiceInstanceList.includes(instanceKey)) {
-            return;
-        } else {
-            const newList = [...recognizeServiceInstanceList, instanceKey];
-            setRecognizeServiceInstanceList(newList);
+        if (!recognizeServiceInstanceList.includes(instanceKey)) {
+            setRecognizeServiceInstanceList([...recognizeServiceInstanceList, instanceKey]);
         }
     };
 
@@ -70,10 +58,7 @@ export default function Recognize(props) {
                 } overflow-y-auto p-5 flex justify-between`}
             >
                 <DragDropContext onDragEnd={onDragEnd}>
-                    <Droppable
-                        droppableId='droppable'
-                        direction='vertical'
-                    >
+                    <Droppable droppableId='droppable' direction='vertical'>
                         {(provided) => (
                             <div
                                 className='overflow-y-auto h-full'
@@ -81,65 +66,32 @@ export default function Recognize(props) {
                                 {...provided.droppableProps}
                             >
                                 {recognizeServiceInstanceList !== null &&
-                                    recognizeServiceInstanceList.map((x, i) => {
-                                        return (
-                                            <Draggable
-                                                key={x}
-                                                draggableId={x}
-                                                index={i}
-                                            >
-                                                {(provided) => {
-                                                    return (
-                                                        <div
-                                                            ref={provided.innerRef}
-                                                            {...provided.draggableProps}
-                                                        >
-                                                            <ServiceItem
-                                                                {...provided.dragHandleProps}
-                                                                serviceInstanceKey={x}
-                                                                key={x}
-                                                                pluginList={pluginList}
-                                                                deleteServiceInstance={deleteServiceInstance}
-                                                                setCurrentConfigKey={setCurrentConfigKey}
-                                                                onConfigOpen={onConfigOpen}
-                                                            />
-                                                            <Spacer y={2} />
-                                                        </div>
-                                                    );
-                                                }}
-                                            </Draggable>
-                                        );
-                                    })}
+                                    recognizeServiceInstanceList.map((x, i) => (
+                                        <Draggable key={x} draggableId={x} index={i}>
+                                            {(provided) => (
+                                                <div ref={provided.innerRef} {...provided.draggableProps}>
+                                                    <ServiceItem
+                                                        {...provided.dragHandleProps}
+                                                        serviceInstanceKey={x}
+                                                        deleteServiceInstance={deleteServiceInstance}
+                                                        setCurrentConfigKey={setCurrentConfigKey}
+                                                        onConfigOpen={onConfigOpen}
+                                                    />
+                                                    <Spacer y={2} />
+                                                </div>
+                                            )}
+                                        </Draggable>
+                                    ))}
+                                {provided.placeholder}
                             </div>
                         )}
                     </Droppable>
                 </DragDropContext>
                 <Spacer y={2} />
-                <div className='flex'>
-                    <Button
-                        fullWidth
-                        onPress={onSelectOpen}
-                    >
-                        {t('config.service.add_builtin_service')}
-                    </Button>
-                    <Spacer x={2} />
-                    <Button
-                        fullWidth
-                        onPress={onSelectPluginOpen}
-                    >
-                        {t('config.service.add_external_service')}
-                    </Button>
-                </div>
+                <Button fullWidth onPress={onSelectOpen}>
+                    {t('config.service.add_builtin_service')}
+                </Button>
             </Card>
-            <SelectPluginModal
-                isOpen={isSelectPluginOpen}
-                onOpenChange={onSelectPluginOpenChange}
-                setCurrentConfigKey={setCurrentConfigKey}
-                onConfigOpen={onConfigOpen}
-                pluginType='recognize'
-                pluginList={pluginList}
-                deleteService={deleteServiceInstance}
-            />
             <SelectModal
                 isOpen={isSelectOpen}
                 onOpenChange={onSelectOpenChange}
@@ -149,7 +101,6 @@ export default function Recognize(props) {
             <ConfigModal
                 serviceInstanceKey={currentConfigKey}
                 isOpen={isConfigOpen}
-                pluginList={pluginList}
                 onOpenChange={onConfigOpenChange}
                 updateServiceInstanceList={updateServiceInstanceList}
             />

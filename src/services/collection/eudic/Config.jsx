@@ -2,7 +2,6 @@ import { INSTANCE_NAME_CONFIG_KEY } from '../../../utils/service_instance';
 import { Button, Input } from '@nextui-org/react';
 import toast, { Toaster } from 'react-hot-toast';
 import { useTranslation } from 'react-i18next';
-import { open } from '@tauri-apps/api/shell';
 import React, { useState } from 'react';
 
 import { useConfig } from '../../../hooks';
@@ -67,16 +66,6 @@ export function Config(props) {
                         />
                     </div>
                     <div className={'config-item'}>
-                        <h3 className='my-auto'>{t('services.help')}</h3>
-                        <Button
-                            onPress={() => {
-                                open('https://pot-app.com/docs/api/collection/eudic.html');
-                            }}
-                        >
-                            {t('services.help')}
-                        </Button>
-                    </div>
-                    <div className={'config-item'}>
                         <Input
                             label={t('services.collection.eudic.name')}
                             labelPlacement='outside-left'
@@ -99,6 +88,7 @@ export function Config(props) {
                         <Input
                             label={t('services.collection.eudic.token')}
                             labelPlacement='outside-left'
+                            type='password'
                             value={config['token']}
                             variant='bordered'
                             classNames={{

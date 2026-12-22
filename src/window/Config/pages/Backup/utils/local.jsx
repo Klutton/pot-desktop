@@ -1,12 +1,13 @@
 import { save, open } from '@tauri-apps/api/dialog';
 import { invoke } from '@tauri-apps/api';
 
-export async function backup() {
+export async function backup(defaultName = 'pot-config.json') {
     const selected = await save({
+        defaultPath: defaultName,
         filters: [
             {
-                name: 'Backup',
-                extensions: ['zip'],
+                name: 'Pot Config',
+                extensions: ['json'],
             },
         ],
     });
@@ -16,7 +17,7 @@ export async function backup() {
             path: selected,
         });
     } else {
-        throw 'Invalid File';
+        throw 'Cancelled';
     }
 }
 
@@ -26,13 +27,13 @@ export async function get() {
         directory: false,
         filters: [
             {
-                name: '*.zip',
-                extensions: ['zip'],
+                name: 'Pot Config',
+                extensions: ['json'],
             },
         ],
     });
 
-    if (selected !== null && selected.endsWith('zip')) {
+    if (selected !== null && typeof selected === 'string' && selected.endsWith('.json')) {
         return await invoke('local', {
             operate: 'get',
             path: selected,

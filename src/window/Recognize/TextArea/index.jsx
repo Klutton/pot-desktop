@@ -4,20 +4,17 @@ import { writeText } from '@tauri-apps/api/clipboard';
 import { atom, useAtom, useAtomValue } from 'jotai';
 import React, { useEffect, useState } from 'react';
 import { CgSpaceBetween } from 'react-icons/cg';
-import { MdContentCopy } from 'react-icons/md';
-import { MdSmartButton } from 'react-icons/md';
+import { MdContentCopy, MdSmartButton } from 'react-icons/md';
 import { useTranslation } from 'react-i18next';
 import { nanoid } from 'nanoid';
 
-import { getServiceName, getServiceSouceType, ServiceSourceType } from '../../../utils/service_instance';
+import { getServiceName } from '../../../utils/service_instance';
 import { currentServiceInstanceKeyAtom, languageAtom, recognizeFlagAtom } from '../ControlArea';
-import { invoke_plugin } from '../../../utils/invoke_plugin';
 import * as builtinServices from '../../../services/recognize';
 import { useConfig } from '../../../hooks';
 import { base64Atom } from '../ImageArea';
-import { pluginListAtom } from '..';
 
-export const textAtom = atom();
+export const textAtom = atom('');
 let recognizeId = 0;
 
 export default function TextArea(props) {
@@ -32,7 +29,6 @@ export default function TextArea(props) {
     const [loading, setLoading] = useState(false);
     const [text, setText] = useAtom(textAtom);
     const [error, setError] = useState('');
-    const pluginList = useAtomValue(pluginListAtom);
     const { t } = useTranslation();
 
     useEffect(() => {
@@ -45,98 +41,51 @@ export default function TextArea(props) {
             deleteNewline !== null &&
             hideWindow !== null
         ) {
-            setLoading(true);
-            if (getServiceSouceType(currentServiceInstanceKey) === ServiceSourceType.PLUGIN) {
-                if (language in pluginList[getServiceName(currentServiceInstanceKey)].language) {
-                    let id = nanoid();
-                    recognizeId = id;
-                    const pluginConfig = serviceInstanceConfigMap[currentServiceInstanceKey] ?? {};
+            const serviceName = getServiceName(currentServiceInstanceKey);
+            const service = builtinServices[serviceName];
+            const instanceConfig = serviceInstanceConfigMap[currentServiceInstanceKey] ?? {};
 
-                    invoke_plugin('recognize', getServiceName(currentServiceInstanceKey)).then(([func, utils]) => {
-                        func(base64, pluginList[getServiceName(currentServiceInstanceKey)].language[language], {
-                            config: pluginConfig,
-                            utils,
-                        }).then(
-                            (v) => {
-                                if (recognizeId !== id) return;
-                                v = v.trim();
-                                if (deleteNewline) {
-                                    v = v.replace(/\-\s+/g, '').replace(/\s+/g, ' ');
-                                }
-                                setText(v);
-                                setLoading(false);
-                                if (autoCopy) {
-                                    writeText(v).then(() => {
-                                        if (hideWindow) {
-                                            sendNotification({
-                                                title: t('common.write_clipboard'),
-                                                body: v,
-                                            });
-                                        }
-                                    });
-                                }
-                            },
-                            (e) => {
-                                if (recognizeId !== id) return;
-                                setError(e.toString());
-                                setLoading(false);
+            if (service && language in service.Language) {
+                setLoading(true);
+                const id = nanoid();
+                recognizeId = id;
+                service
+                    .recognize(base64, service.Language[language], { config: instanceConfig })
+                    .then(
+                        (v) => {
+                            if (recognizeId !== id) return;
+                            v = v.trim();
+                            if (deleteNewline) {
+                                v = v.replace(/\-\s+/g, '').replace(/\s+/g, ' ');
                             }
-                        );
-                    });
-                }
+                            setText(v);
+                            setLoading(false);
+                            if (autoCopy) {
+                                writeText(v).then(() => {
+                                    if (hideWindow) {
+                                        sendNotification({
+                                            title: t('common.write_clipboard'),
+                                            body: v,
+                                        });
+                                    }
+                                });
+                            }
+                        },
+                        (e) => {
+                            if (recognizeId !== id) return;
+                            setError(e.toString());
+                            setLoading(false);
+                        }
+                    );
             } else {
-                const instanceConfig = serviceInstanceConfigMap[currentServiceInstanceKey] ?? {};
-                if (language in builtinServices[getServiceName(currentServiceInstanceKey)].Language) {
-                    let id = nanoid();
-                    recognizeId = id;
-                    builtinServices[getServiceName(currentServiceInstanceKey)]
-                        .recognize(
-                            base64,
-                            builtinServices[getServiceName(currentServiceInstanceKey)].Language[language],
-                            {
-                                config: instanceConfig,
-                            }
-                        )
-                        .then(
-                            (v) => {
-                                if (recognizeId !== id) return;
-                                v = v.trim();
-                                if (deleteNewline) {
-                                    v = v.replace(/\-\s+/g, '').replace(/\s+/g, ' ');
-                                }
-                                setText(v);
-                                setLoading(false);
-                                if (autoCopy) {
-                                    writeText(v).then(() => {
-                                        if (hideWindow) {
-                                            sendNotification({
-                                                title: t('common.write_clipboard'),
-                                                body: v,
-                                            });
-                                        }
-                                    });
-                                }
-                            },
-                            (e) => {
-                                if (recognizeId !== id) return;
-                                setError(e.toString());
-                                setLoading(false);
-                            }
-                        );
-                } else {
-                    setError('Language not supported');
-                    setLoading(false);
-                }
+                setError('Language not supported');
+                setLoading(false);
             }
         }
     }, [base64, currentServiceInstanceKey, language, recognizeFlag, autoCopy, deleteNewline, hideWindow]);
 
     return (
-        <Card
-            shadow='none'
-            className='bg-content1 h-full ml-[6px] mr-[12px]'
-            radius='10'
-        >
+        <Card shadow='none' className='bg-content1 h-full ml-[6px] mr-[12px]' radius='10'>
             <CardBody className='bg-content1 p-0 h-full'>
                 {loading ? (
                     <div className='space-y-3 m-[12px]'>
@@ -156,9 +105,7 @@ export default function TextArea(props) {
                             <textarea
                                 value={text}
                                 className='bg-content1 h-full m-[12px] mb-0 resize-none focus:outline-none'
-                                onChange={(e) => {
-                                    setText(e.target.value);
-                                }}
+                                onChange={(e) => setText(e.target.value)}
                             />
                         )}
                         {error && (
@@ -166,9 +113,6 @@ export default function TextArea(props) {
                                 value={error}
                                 readOnly
                                 className='bg-content1 h-full m-[12px] mb-0 resize-none focus:outline-none text-red-500'
-                                onChange={(e) => {
-                                    setText(e.target.value);
-                                }}
                             />
                         )}
                     </>
@@ -177,14 +121,7 @@ export default function TextArea(props) {
             <CardFooter className='bg-content1 flex justify-start px-[12px]'>
                 <ButtonGroup>
                     <Tooltip content={t('recognize.copy_text')}>
-                        <Button
-                            isIconOnly
-                            size='sm'
-                            variant='light'
-                            onPress={() => {
-                                writeText(text);
-                            }}
-                        >
+                        <Button isIconOnly size='sm' variant='light' onPress={() => writeText(text)}>
                             <MdContentCopy className='text-[16px]' />
                         </Button>
                     </Tooltip>
@@ -193,9 +130,7 @@ export default function TextArea(props) {
                             isIconOnly
                             variant='light'
                             size='sm'
-                            onPress={() => {
-                                setText(text.replace(/\-\s+/g, '').replace(/\s+/g, ' '));
-                            }}
+                            onPress={() => setText(text.replace(/\-\s+/g, '').replace(/\s+/g, ' '))}
                         >
                             <MdSmartButton className='text-[16px]' />
                         </Button>
@@ -205,9 +140,7 @@ export default function TextArea(props) {
                             isIconOnly
                             variant='light'
                             size='sm'
-                            onPress={() => {
-                                setText(text.replaceAll(' ', ''));
-                            }}
+                            onPress={() => setText(text.replaceAll(' ', ''))}
                         >
                             <CgSpaceBetween className='text-[16px]' />
                         </Button>

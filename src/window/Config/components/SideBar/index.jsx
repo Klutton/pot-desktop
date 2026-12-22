@@ -4,8 +4,7 @@ import { PiTranslateFill } from 'react-icons/pi';
 import { AiFillAppstore } from 'react-icons/ai';
 import { useTranslation } from 'react-i18next';
 import { PiTextboxFill } from 'react-icons/pi';
-import { MdKeyboardAlt } from 'react-icons/md';
-import { MdExtension } from 'react-icons/md';
+import { MdKeyboardAlt, MdExtension, MdChat } from 'react-icons/md';
 import { AiFillCloud } from 'react-icons/ai';
 import { FaHistory } from 'react-icons/fa';
 import { Button } from '@nextui-org/react';
@@ -45,6 +44,18 @@ export default function SideBar() {
                 startContent={<PiTranslateFill className='text-[24px]' />}
             >
                 <div className='w-full'>{t('config.translate.label')}</div>
+            </Button>
+            <Button
+                fullWidth
+                size='lg'
+                variant={setStyle('/prompts')}
+                className='mb-[5px]'
+                onPress={() => {
+                    navigate('/prompts');
+                }}
+                startContent={<MdChat className='text-[24px]' />}
+            >
+                <div className='w-full'>{t('config.prompts.label')}</div>
             </Button>
             <Button
                 fullWidth

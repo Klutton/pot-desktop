@@ -7,6 +7,9 @@ export async function translate(text, from, to, options = {}) {
     const { config } = options;
 
     const { secret_id, secret_key } = config;
+    if (!secret_id || !secret_key) {
+        throw 'Please configure Secret ID and Secret Key';
+    }
 
     function sha256(message, secret = '') {
         return hmacSHA256(message, secret);
