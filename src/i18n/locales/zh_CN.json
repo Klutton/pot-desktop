@@ -221,6 +221,7 @@
                     "title": "OpenAI 多模态识图 / 公式",
                     "preset_latex": "学术公式 (LaTeX)",
                     "preset_general": "通用文字",
+                    "preset_chat": "聊天截图",
                     "empty_path": "请填写请求地址",
                     "empty_model": "请填写模型名称"
                 }

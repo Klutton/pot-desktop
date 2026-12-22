@@ -221,6 +221,7 @@
                     "title": "OpenAI Vision OCR / LaTeX",
                     "preset_latex": "Academic LaTeX",
                     "preset_general": "General OCR",
+                    "preset_chat": "Chat Screenshot",
                     "empty_path": "Please enter Request Path",
                     "empty_model": "Please enter Model name"
                 }

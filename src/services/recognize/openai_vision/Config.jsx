@@ -21,6 +21,8 @@ export const OCR_PROMPT_PRESETS = {
         'Extract all text from this image accurately. Preserve paragraph structure and line breaks where meaningful. Output ONLY the extracted text with no commentary or markdown code fences.',
     academic_latex:
         'Extract all text and mathematical formulas from this academic paper image accurately. Convert inline math to $...$ and display equations to $$...$$ in valid LaTeX. Preserve symbols, subscripts, superscripts, and citations faithfully. Output ONLY the extracted content with no extra explanation.',
+    chat_log:
+        'Extract this chat screenshot into a clean chronological transcript (format: "Speaker: message", noting reply quotes as "[回复 xxx: ...]"). Ignore badges/levels/UI icons; briefly describe stickers or memes in brackets if relevant. Output ONLY the cleaned transcript.',
 };
 
 export function Config(props) {
@@ -176,6 +178,13 @@ export function Config(props) {
                             }}
                         >
                             {t('services.recognize.openai_vision.preset_general')}
+                        </Button>
+                        <Button
+                            onPress={() => {
+                                setConfig({ ...config, prompt: OCR_PROMPT_PRESETS.chat_log });
+                            }}
+                        >
+                            {t('services.recognize.openai_vision.preset_chat')}
                         </Button>
                     </ButtonGroup>
                 </div>
