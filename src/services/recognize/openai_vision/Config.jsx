@@ -1,7 +1,7 @@
 import {
     Input,
     Button,
-    ButtonGroup,
+    Switch,
     Textarea,
     Dropdown,
     DropdownTrigger,
@@ -16,15 +16,6 @@ import { INSTANCE_NAME_CONFIG_KEY } from '../../../utils/service_instance';
 import { useConfig } from '../../../hooks/useConfig';
 import { useToastStyle } from '../../../hooks';
 
-export const OCR_PROMPT_PRESETS = {
-    general:
-        'Extract all text from this image accurately. Preserve paragraph structure and line breaks where meaningful. Output ONLY the extracted text with no commentary or markdown code fences.',
-    academic_latex:
-        'Extract all text and mathematical formulas from this academic paper image accurately. Convert inline math to $...$ and display equations to $$...$$ in valid LaTeX. Preserve symbols, subscripts, superscripts, and citations faithfully. Output ONLY the extracted content with no extra explanation.',
-    chat_log:
-        'Extract this chat screenshot into a clean chronological transcript (format: "Speaker: message", noting reply quotes as "[回复 xxx: ...]"). Ignore badges/levels/UI icons; briefly describe stickers or memes in brackets if relevant. Output ONLY the cleaned transcript.',
-};
-
 export function Config(props) {
     const { instanceKey, updateServiceList, onClose } = props;
     const { t } = useTranslation();
@@ -37,7 +28,8 @@ export function Config(props) {
             requestPath: 'https://api.openai.com/v1/chat/completions',
             model: 'gpt-4o-mini',
             apiKey: '',
-            prompt: OCR_PROMPT_PRESETS.academic_latex,
+            stream: true,
+            requestArguments: '{"temperature": 0.1}',
         },
         { sync: false }
     );
@@ -102,6 +94,22 @@ export function Config(props) {
                     </Dropdown>
                 </div>
                 <div className='config-item'>
+                    <Switch
+                        isSelected={config['stream'] ?? true}
+                        onValueChange={(value) => {
+                            setConfig({
+                                ...config,
+                                stream: value,
+                            });
+                        }}
+                        classNames={{
+                            base: 'flex flex-row-reverse justify-between w-full max-w-full',
+                        }}
+                    >
+                        {t('services.translate.openai.stream')}
+                    </Switch>
+                </div>
+                <div className='config-item'>
                     <Input
                         label={t('services.translate.openai.request_path')}
                         labelPlacement='outside-left'
@@ -146,7 +154,7 @@ export function Config(props) {
                     <Input
                         label={t('services.translate.openai.model')}
                         labelPlacement='outside-left'
-                        placeholder='gpt-4o-mini / qwen2.5-vl-72b-instruct'
+                        placeholder='gemini-2.5-flash / gpt-4o-mini / qwen2.5-vl-72b-instruct'
                         value={config['model']}
                         variant='bordered'
                         classNames={{
@@ -162,41 +170,19 @@ export function Config(props) {
                         }}
                     />
                 </div>
-                <div className='flex items-center justify-between my-2'>
-                    <h3 className='my-auto'>Prompt</h3>
-                    <ButtonGroup size='sm' variant='flat'>
-                        <Button
-                            onPress={() => {
-                                setConfig({ ...config, prompt: OCR_PROMPT_PRESETS.academic_latex });
-                            }}
-                        >
-                            {t('services.recognize.openai_vision.preset_latex')}
-                        </Button>
-                        <Button
-                            onPress={() => {
-                                setConfig({ ...config, prompt: OCR_PROMPT_PRESETS.general });
-                            }}
-                        >
-                            {t('services.recognize.openai_vision.preset_general')}
-                        </Button>
-                        <Button
-                            onPress={() => {
-                                setConfig({ ...config, prompt: OCR_PROMPT_PRESETS.chat_log });
-                            }}
-                        >
-                            {t('services.recognize.openai_vision.preset_chat')}
-                        </Button>
-                    </ButtonGroup>
-                </div>
+                <p className='text-[11px] text-default-500 my-2'>
+                    {t('services.recognize.openai_vision.usage_hint')}
+                </p>
+                <h3 className='my-auto mb-1'>Request Arguments</h3>
                 <div className='config-item'>
                     <Textarea
                         variant='faded'
-                        value={config['prompt']}
-                        placeholder='Input Vision OCR Prompt'
+                        value={config['requestArguments'] ?? '{"temperature": 0.1}'}
+                        placeholder='{"temperature": 0.1}'
                         onValueChange={(value) => {
                             setConfig({
                                 ...config,
-                                prompt: value,
+                                requestArguments: value,
                             });
                         }}
                     />

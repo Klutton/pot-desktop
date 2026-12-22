@@ -1,40 +1,48 @@
-import { Button, Card, CardBody, CardFooter, ButtonGroup, Chip, Tooltip, Spacer } from '@nextui-org/react';
+import { Button, Card, CardBody, CardFooter, ButtonGroup, Chip, Tooltip, Spacer, Spinner } from '@nextui-org/react';
 import React, { useEffect, useRef, useState } from 'react';
 import { writeText } from '@tauri-apps/api/clipboard';
 import { HiOutlineVolumeUp, HiTranslate } from 'react-icons/hi';
 import { appWindow } from '@tauri-apps/api/window';
 import toast, { Toaster } from 'react-hot-toast';
 import { listen } from '@tauri-apps/api/event';
-import { MdContentCopy, MdSmartButton, MdAddAPhoto } from 'react-icons/md';
+import { MdContentCopy, MdSmartButton, MdAddAPhoto, MdImageSearch, MdClose } from 'react-icons/md';
 import { useTranslation } from 'react-i18next';
 import { LuDelete } from 'react-icons/lu';
 import { invoke } from '@tauri-apps/api';
-import { atom, useAtom } from 'jotai';
+import { atom, useAtom, useSetAtom } from 'jotai';
+import { nanoid } from 'nanoid';
 
-import { getServiceName } from '../../../../utils/service_instance';
 import { useConfig, useSyncAtom, useVoice, useToastStyle } from '../../../../hooks';
-import * as recognizeServices from '../../../../services/recognize';
+import * as systemOcr from '../../../../services/recognize/system';
 import detect from '../../../../utils/lang_detect';
 
 export const sourceTextAtom = atom('');
+export const draftTextAtom = atom('');
 export const detectLanguageAtom = atom('');
+export const attachedImagesAtom = atom([]);
+export const visionRequestAtom = atom(0);
 
 let sourceTextChangeTimer = null;
 
 export default function SourceArea(props) {
-    const { serviceInstanceConfigMap, pinWindow } = props;
+    const { pinWindow } = props;
     const [appFontSize] = useConfig('app_font_size', 16);
     const [sourceText, setSourceText, syncSourceText] = useSyncAtom(sourceTextAtom);
+    const setDraftText = useSetAtom(draftTextAtom);
     const [detectLanguage, setDetectLanguage] = useAtom(detectLanguageAtom);
+    const [attachedImages, setAttachedImages] = useAtom(attachedImagesAtom);
+    const setVisionRequest = useSetAtom(visionRequestAtom);
+
     const [incrementalTranslate] = useConfig('incremental_translate', false);
     const [dynamicTranslate] = useConfig('dynamic_translate', false);
     const [deleteNewline] = useConfig('translate_delete_newline', false);
     const [recognizeLanguage] = useConfig('recognize_language', 'auto');
-    const [recognizeServiceList] = useConfig('recognize_service_list', ['system']);
+    const [screenshotAutoTranslate] = useConfig('screenshot_auto_translate', false);
     const [hideWindow] = useConfig('translate_hide_window', false);
     const [hideSource] = useConfig('hide_source', false);
+
     const [windowType, setWindowType] = useState('[SELECTION_TRANSLATE]');
-    const [appendingOcr, setAppendingOcr] = useState(false);
+    const [ocrLoading, setOcrLoading] = useState(false);
     const toastStyle = useToastStyle();
     const { t } = useTranslation();
     const textAreaRef = useRef();
@@ -42,82 +50,92 @@ export default function SourceArea(props) {
     sourceTextRef.current = sourceText;
     const speak = useVoice();
 
+    const updateText = (val) => {
+        setSourceText(val);
+        setDraftText(val);
+    };
+
     const detect_language = async (text) => {
         const detected = await detect(text);
         setDetectLanguage(detected);
         return detected;
     };
 
-    const applyRecognizedOrSelected = (rawText, forceAppend = false) => {
-        let newText = rawText.trim();
-        if (deleteNewline) {
-            newText = newText.replace(/\-\s+/g, '').replace(/\s+/g, ' ');
-        }
-        const shouldAppend = forceAppend || Boolean(incrementalTranslate);
-        const existing = (sourceTextRef.current || '').trim();
-        const combined = shouldAppend && existing ? `${existing}\n\n${newText}` : newText;
-        setSourceText(combined);
-        detect_language(combined).then(() => syncSourceText(combined));
-    };
-
-    const runImageOcr = async (forceAppend = false) => {
+    const runSystemOcrOnCapture = async (forceAppend = false) => {
         const base64 = await invoke('get_base64');
-        const serviceInstanceKey = recognizeServiceList?.[0] || 'system';
-        const serviceName = getServiceName(serviceInstanceKey);
-        const service = recognizeServices[serviceName];
-        if (!service || !(recognizeLanguage in service.Language)) {
-            if (forceAppend) {
-                toast.error('Language not supported', { style: toastStyle });
-            } else {
-                setSourceText('Language not supported');
-            }
-            return;
+        if (!base64) return;
+
+        // Auto-pin window during screenshot sessions so scrolling chat/docs never closes it
+        if (pinWindow) pinWindow();
+
+        const imgItem = { id: nanoid(6), base64 };
+        if (forceAppend) {
+            setAttachedImages((prev) => [...prev, imgItem]);
+        } else {
+            setAttachedImages([imgItem]);
+            setVisionRequest(0);
+            updateText('');
+            syncSourceText('');
         }
-        const instanceConfig = serviceInstanceConfigMap[serviceInstanceKey] ?? {};
-        if (forceAppend) setAppendingOcr(true);
+
+        setOcrLoading(true);
         try {
-            const v = await service.recognize(base64, service.Language[recognizeLanguage], {
-                config: instanceConfig,
-            });
-            applyRecognizedOrSelected(v, forceAppend);
-        } catch (e) {
-            if (forceAppend) {
-                toast.error(e.toString(), { style: toastStyle });
-            } else {
-                setSourceText(e.toString());
+            const langKey = recognizeLanguage && recognizeLanguage in systemOcr.Language ? recognizeLanguage : 'auto';
+            const raw = await systemOcr.recognize(base64, systemOcr.Language[langKey]);
+            let piece = (raw || '').trim();
+            if (deleteNewline) {
+                piece = piece.replace(/\-\s+/g, '').replace(/\s+/g, ' ');
             }
+            const existing = forceAppend ? (sourceTextRef.current || '').trim() : '';
+            const combined = existing && piece ? `${existing}\n\n${piece}` : piece || existing;
+            updateText(combined);
+            if (combined) {
+                await detect_language(combined);
+                if (!forceAppend && screenshotAutoTranslate) {
+                    syncSourceText(combined);
+                }
+            }
+        } catch (e) {
+            toast.error(e.toString(), { style: toastStyle });
         } finally {
-            if (forceAppend) setAppendingOcr(false);
+            setOcrLoading(false);
         }
     };
 
     const handleNewText = async (text, forceAppend = false) => {
         text = (text || '').trim();
-        if (hideWindow && !forceAppend) {
+        if (hideWindow && !forceAppend && text !== '[IMAGE_TRANSLATE]') {
             appWindow.hide();
         } else {
             appWindow.show();
             appWindow.setFocus();
         }
-        if (!forceAppend) {
-            setDetectLanguage('');
-        }
+
         if (text === '[INPUT_TRANSLATE]') {
             setWindowType('[INPUT_TRANSLATE]');
-            appWindow.show();
-            appWindow.setFocus();
-            setSourceText('');
+            setDetectLanguage('');
+            setAttachedImages([]);
+            setVisionRequest(0);
+            updateText('');
             syncSourceText('');
         } else if (text === '[IMAGE_TRANSLATE]') {
             setWindowType('[IMAGE_TRANSLATE]');
-            await runImageOcr(forceAppend);
+            await runSystemOcrOnCapture(forceAppend);
         } else {
             setWindowType('[SELECTION_TRANSLATE]');
-            applyRecognizedOrSelected(text, forceAppend);
+            setAttachedImages([]);
+            setVisionRequest(0);
+            let newText = text;
+            if (deleteNewline) {
+                newText = newText.replace(/\-\s+/g, '').replace(/\s+/g, ' ');
+            }
+            const existing = (sourceTextRef.current || '').trim();
+            const combined = incrementalTranslate && existing ? `${existing}\n\n${newText}` : newText;
+            updateText(combined);
+            detect_language(combined).then(() => syncSourceText(combined));
         }
     };
 
-    // Keep latest callback in a ref so event listeners never hold stale config closures
     const handleNewTextRef = useRef(handleNewText);
     handleNewTextRef.current = handleNewText;
 
@@ -143,7 +161,7 @@ export default function SourceArea(props) {
             deleteNewline !== null &&
             incrementalTranslate !== null &&
             recognizeLanguage !== null &&
-            recognizeServiceList !== null &&
+            screenshotAutoTranslate !== null &&
             hideWindow !== null
         ) {
             initializedRef.current = true;
@@ -151,7 +169,7 @@ export default function SourceArea(props) {
                 handleNewTextRef.current(v, false);
             });
         }
-    }, [deleteNewline, incrementalTranslate, recognizeLanguage, recognizeServiceList, hideWindow]);
+    }, [deleteNewline, incrementalTranslate, recognizeLanguage, screenshotAutoTranslate, hideWindow]);
 
     useEffect(() => {
         if (textAreaRef.current) {
@@ -178,9 +196,9 @@ export default function SourceArea(props) {
         speak(sourceText, detected);
     };
 
-    const changeSourceText = async (text) => {
+    const changeSourceText = (text) => {
         setDetectLanguage('');
-        setSourceText(text);
+        updateText(text);
         if (dynamicTranslate) {
             if (sourceTextChangeTimer) {
                 clearTimeout(sourceTextChangeTimer);
@@ -191,15 +209,74 @@ export default function SourceArea(props) {
         }
     };
 
+    const triggerAppendScreenshot = () => {
+        if (pinWindow) pinWindow();
+        invoke('ocr_append_screenshot', { callerLabel: 'translate' });
+    };
+
+    const removeImage = (id) => {
+        setAttachedImages((prev) => {
+            const next = prev.filter((item) => item.id !== id);
+            if (next.length === 0) {
+                setVisionRequest(0);
+            }
+            return next;
+        });
+    };
+
+    const hideThisCard =
+        hideSource && windowType !== '[INPUT_TRANSLATE]' && windowType !== '[IMAGE_TRANSLATE]' && attachedImages.length === 0;
+
     return (
-        <div className={hideSource && windowType !== '[INPUT_TRANSLATE]' ? 'hidden' : ''}>
+        <div className={hideThisCard ? 'hidden' : ''}>
             <Card shadow='none' className='bg-content1 rounded-[10px] mt-[1px] pb-0'>
                 <Toaster />
-                <CardBody className='bg-content1 p-[12px] pb-0 max-h-[40vh] overflow-y-auto'>
+                {attachedImages.length > 0 && (
+                    <div className='px-[10px] pt-[8px] flex items-center gap-2 overflow-x-auto'>
+                        {attachedImages.map((img, idx) => (
+                            <div
+                                key={img.id}
+                                className='relative group shrink-0 h-[44px] w-[64px] rounded-[6px] overflow-hidden border border-default-200 bg-content2'
+                            >
+                                <img
+                                    src={'data:image/png;base64,' + img.base64}
+                                    alt={`screenshot-${idx + 1}`}
+                                    className='h-full w-full object-cover'
+                                    draggable={false}
+                                />
+                                <span className='absolute left-0.5 bottom-0.5 bg-black/60 text-white text-[10px] px-1 rounded'>
+                                    {idx + 1}
+                                </span>
+                                <button
+                                    type='button'
+                                    onClick={() => removeImage(img.id)}
+                                    className='absolute right-0.5 top-0.5 bg-black/65 hover:bg-danger text-white rounded-full p-0.5 leading-none'
+                                >
+                                    <MdClose className='text-[11px]' />
+                                </button>
+                            </div>
+                        ))}
+                        <Tooltip content={t('translate.append_screenshot')}>
+                            <Button
+                                size='sm'
+                                variant='flat'
+                                isIconOnly
+                                className='h-[44px] w-[44px] shrink-0'
+                                isLoading={ocrLoading}
+                                onPress={triggerAppendScreenshot}
+                            >
+                                <MdAddAPhoto className='text-[18px]' />
+                            </Button>
+                        </Tooltip>
+                    </div>
+                )}
+
+                <CardBody className='bg-content1 p-[12px] pb-0 max-h-[38vh] overflow-y-auto'>
                     <textarea
                         autoFocus
                         ref={textAreaRef}
                         style={{ fontSize: `${appFontSize}px` }}
+                        placeholder={attachedImages.length > 0 ? t('translate.ocr_edit_placeholder') : ''}
                         className='bg-content1 h-full resize-none outline-none'
                         value={sourceText}
                         onKeyDown={keyDown}
@@ -207,9 +284,9 @@ export default function SourceArea(props) {
                     />
                 </CardBody>
 
-                <CardFooter className='bg-content1 rounded-none rounded-b-[10px] flex justify-between px-[12px] p-[5px]'>
-                    <div className='flex justify-start'>
-                        <ButtonGroup className='mr-[5px]'>
+                <CardFooter className='bg-content1 rounded-none rounded-b-[10px] flex justify-between items-center px-[10px] py-[5px] gap-1'>
+                    <div className='flex items-center justify-start min-w-0'>
+                        <ButtonGroup className='mr-[4px]'>
                             <Tooltip content={t('translate.speak')}>
                                 <Button
                                     isIconOnly
@@ -241,8 +318,8 @@ export default function SourceArea(props) {
                                     size='sm'
                                     onPress={() => {
                                         const newText = sourceText.replace(/\-\s+/g, '').replace(/\s+/g, ' ');
-                                        setSourceText(newText);
-                                        detect_language(newText).then(() => syncSourceText(newText));
+                                        updateText(newText);
+                                        detect_language(newText);
                                     }}
                                 >
                                     <MdSmartButton className='text-[16px]' />
@@ -253,11 +330,7 @@ export default function SourceArea(props) {
                                     isIconOnly
                                     variant='light'
                                     size='sm'
-                                    isLoading={appendingOcr}
-                                    onPress={() => {
-                                        if (pinWindow) pinWindow();
-                                        invoke('ocr_append_screenshot', { callerLabel: 'translate' });
-                                    }}
+                                    onPress={triggerAppendScreenshot}
                                 >
                                     <MdAddAPhoto className='text-[16px]' />
                                 </Button>
@@ -267,32 +340,60 @@ export default function SourceArea(props) {
                                     variant='light'
                                     size='sm'
                                     isIconOnly
-                                    isDisabled={sourceText === ''}
-                                    onPress={() => setSourceText('')}
+                                    isDisabled={sourceText === '' && attachedImages.length === 0}
+                                    onPress={() => {
+                                        updateText('');
+                                        syncSourceText('');
+                                        setAttachedImages([]);
+                                        setVisionRequest(0);
+                                        setDetectLanguage('');
+                                    }}
                                 >
                                     <LuDelete className='text-[16px]' />
                                 </Button>
                             </Tooltip>
                         </ButtonGroup>
-                        {detectLanguage !== '' && (
-                            <Chip size='sm' color='secondary' variant='dot' className='my-auto'>
-                                {t(`languages.${detectLanguage}`)}
-                            </Chip>
+                        {ocrLoading ? (
+                            <Spinner size='sm' />
+                        ) : (
+                            detectLanguage !== '' && (
+                                <Chip size='sm' color='secondary' variant='dot' className='my-auto'>
+                                    {t(`languages.${detectLanguage}`)}
+                                </Chip>
+                            )
                         )}
                     </div>
-                    <Tooltip content={t('translate.translate')}>
-                        <Button
-                            size='sm'
-                            color='primary'
-                            variant='light'
-                            isIconOnly
-                            className='text-[14px] font-bold'
-                            startContent={<HiTranslate className='text-[16px]' />}
-                            onPress={() => {
-                                detect_language(sourceText).then(() => syncSourceText(sourceText));
-                            }}
-                        />
-                    </Tooltip>
+                    <div className='flex items-center gap-1 shrink-0'>
+                        {attachedImages.length > 0 && (
+                            <Tooltip content={t('translate.vision_analyze_tip')}>
+                                <Button
+                                    size='sm'
+                                    color='secondary'
+                                    variant='flat'
+                                    className='h-[26px] min-w-0 px-2 text-[12px]'
+                                    startContent={<MdImageSearch className='text-[15px]' />}
+                                    onPress={() => setVisionRequest((n) => n + 1)}
+                                >
+                                    {t('translate.vision_analyze')}
+                                </Button>
+                            </Tooltip>
+                        )}
+                        <Tooltip content={t('translate.translate')}>
+                            <Button
+                                size='sm'
+                                color='primary'
+                                variant='flat'
+                                className='h-[26px] min-w-0 px-2 text-[12px]'
+                                startContent={<HiTranslate className='text-[15px]' />}
+                                isDisabled={sourceText.trim() === ''}
+                                onPress={() => {
+                                    detect_language(sourceText).then(() => syncSourceText(sourceText));
+                                }}
+                            >
+                                {t('translate.translate')}
+                            </Button>
+                        </Tooltip>
+                    </div>
                 </CardFooter>
             </Card>
             <Spacer y={2} />

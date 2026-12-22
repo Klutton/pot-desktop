@@ -1,5 +1,5 @@
 use crate::config::{get, set};
-use crate::window::{config_window, input_translate, ocr_recognize, ocr_translate};
+use crate::window::{config_window, input_translate, ocr_translate};
 use log::info;
 use tauri::{
     AppHandle, CustomMenuItem, GlobalShortcutManager, Manager, SystemTrayEvent, SystemTrayMenu,
@@ -75,7 +75,6 @@ pub fn tray_event_handler<'a>(app: &'a AppHandle, event: SystemTrayEvent) {
             "copy_target" => on_auto_copy_click(app, "target"),
             "copy_source_target" => on_auto_copy_click(app, "source_target"),
             "copy_disable" => on_auto_copy_click(app, "disable"),
-            "ocr_recognize" => ocr_recognize(),
             "ocr_translate" => ocr_translate(),
             "config" => config_window(),
             "view_log" => on_view_log_click(app),
@@ -99,8 +98,7 @@ fn on_tray_click() {
     match event.as_str() {
         "config" => config_window(),
         "translate" => input_translate(),
-        "ocr_recognize" => ocr_recognize(),
-        "ocr_translate" => ocr_translate(),
+        "ocr_translate" | "ocr_recognize" => ocr_translate(),
         "disable" => {}
         _ => config_window(),
     }
@@ -137,8 +135,7 @@ fn tray_menu_en() -> SystemTrayMenu {
     let copy_target = CustomMenuItem::new("copy_target", "Target");
     let copy_source_target = CustomMenuItem::new("copy_source_target", "Source+Target");
     let copy_disable = CustomMenuItem::new("copy_disable", "Disable");
-    let ocr_recognize = CustomMenuItem::new("ocr_recognize", "OCR Recognize");
-    let ocr_translate = CustomMenuItem::new("ocr_translate", "OCR Translate");
+    let ocr_translate = CustomMenuItem::new("ocr_translate", "Screenshot OCR / Vision");
     let config = CustomMenuItem::new("config", "Preferences");
     let view_log = CustomMenuItem::new("view_log", "View Log");
     let restart = CustomMenuItem::new("restart", "Restart");
@@ -146,6 +143,7 @@ fn tray_menu_en() -> SystemTrayMenu {
 
     SystemTrayMenu::new()
         .add_item(input_translate)
+        .add_item(ocr_translate)
         .add_submenu(SystemTraySubmenu::new(
             "Auto Copy",
             SystemTrayMenu::new()
@@ -155,9 +153,6 @@ fn tray_menu_en() -> SystemTrayMenu {
                 .add_native_item(SystemTrayMenuItem::Separator)
                 .add_item(copy_disable),
         ))
-        .add_native_item(SystemTrayMenuItem::Separator)
-        .add_item(ocr_recognize)
-        .add_item(ocr_translate)
         .add_native_item(SystemTrayMenuItem::Separator)
         .add_item(config)
         .add_item(view_log)
@@ -172,8 +167,7 @@ fn tray_menu_zh_cn() -> SystemTrayMenu {
     let copy_target = CustomMenuItem::new("copy_target", "译文");
     let copy_source_target = CustomMenuItem::new("copy_source_target", "原文+译文");
     let copy_disable = CustomMenuItem::new("copy_disable", "关闭");
-    let ocr_recognize = CustomMenuItem::new("ocr_recognize", "文字识别");
-    let ocr_translate = CustomMenuItem::new("ocr_translate", "截图翻译");
+    let ocr_translate = CustomMenuItem::new("ocr_translate", "截图识字 / 识图");
     let config = CustomMenuItem::new("config", "偏好设置");
     let view_log = CustomMenuItem::new("view_log", "查看日志");
     let restart = CustomMenuItem::new("restart", "重启应用");
@@ -181,6 +175,7 @@ fn tray_menu_zh_cn() -> SystemTrayMenu {
 
     SystemTrayMenu::new()
         .add_item(input_translate)
+        .add_item(ocr_translate)
         .add_submenu(SystemTraySubmenu::new(
             "自动复制",
             SystemTrayMenu::new()
@@ -190,9 +185,6 @@ fn tray_menu_zh_cn() -> SystemTrayMenu {
                 .add_native_item(SystemTrayMenuItem::Separator)
                 .add_item(copy_disable),
         ))
-        .add_native_item(SystemTrayMenuItem::Separator)
-        .add_item(ocr_recognize)
-        .add_item(ocr_translate)
         .add_native_item(SystemTrayMenuItem::Separator)
         .add_item(config)
         .add_item(view_log)

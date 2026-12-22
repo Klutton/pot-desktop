@@ -159,9 +159,6 @@ export default function General() {
                                 >
                                     <DropdownItem key='config'>{t('config.general.event.config')}</DropdownItem>
                                     <DropdownItem key='translate'>{t('config.general.event.translate')}</DropdownItem>
-                                    <DropdownItem key='ocr_recognize'>
-                                        {t('config.general.event.ocr_recognize')}
-                                    </DropdownItem>
                                     <DropdownItem key='ocr_translate'>
                                         {t('config.general.event.ocr_translate')}
                                     </DropdownItem>

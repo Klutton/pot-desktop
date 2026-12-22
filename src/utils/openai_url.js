@@ -1,3 +1,8 @@
+import { invoke } from '@tauri-apps/api/tauri';
+import { listen } from '@tauri-apps/api/event';
+import { nanoid } from 'nanoid';
+import { store } from './store';
+
 export function resolveOpenAIChatUrl(requestPath, service = 'openai') {
     let raw = (requestPath ?? '').trim();
     if (!raw) {
@@ -74,4 +79,76 @@ export function createSseParser(onContent) {
             buffer = '';
         },
     };
+}
+
+export async function streamOpenAIChat(url, headers, bodyObj, onContent) {
+    const proxyEnable = await store.get('proxy_enable');
+
+    if (proxyEnable) {
+        const requestId = nanoid();
+        const parser = createSseParser(onContent);
+        return await new Promise(async (resolve, reject) => {
+            let settled = false;
+            const finish = (fn, arg) => {
+                if (settled) return;
+                settled = true;
+                unlisten();
+                fn(arg);
+            };
+
+            const unlisten = await listen(`http-stream-${requestId}`, (event) => {
+                const payload = event.payload;
+                if (!payload) return;
+                if (payload.type === 'chunk') {
+                    parser.feed(payload.data || '');
+                } else if (payload.type === 'done') {
+                    parser.flush();
+                    finish(resolve);
+                } else if (payload.type === 'error') {
+                    finish(reject, new Error(payload.message || 'Stream error'));
+                }
+            });
+
+            invoke('http_stream_post', {
+                requestId,
+                url,
+                headers,
+                body: JSON.stringify(bodyObj),
+            }).catch((err) => {
+                finish(reject, new Error(String(err)));
+            });
+        });
+    }
+
+    const res = await window.fetch(url, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify(bodyObj),
+    });
+    if (!res.ok) {
+        const errText = await res.text().catch(() => '');
+        const brief = errText.length > 300 ? errText.slice(0, 300) + '...' : errText;
+        throw `Http Request Error\nHttp Status: ${res.status}\n${brief}`;
+    }
+    if (!res.body) {
+        throw 'Empty response body in stream mode';
+    }
+
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder('utf-8');
+    const parser = createSseParser(onContent);
+
+    try {
+        while (true) {
+            const { done, value } = await reader.read();
+            if (done) {
+                parser.feed(decoder.decode());
+                parser.flush();
+                break;
+            }
+            parser.feed(decoder.decode(value, { stream: true }));
+        }
+    } finally {
+        reader.releaseLock();
+    }
 }

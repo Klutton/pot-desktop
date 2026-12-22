@@ -74,8 +74,7 @@
                     "config": "Preferences",
                     "translate": "Translate",
                     "disable": "Disable",
-                    "ocr_recognize": "Text Recognition",
-                    "ocr_translate": "Screenshot Translation"
+                    "ocr_translate": "Screenshot OCR / Vision"
                 }
             },
             "translate": {
@@ -84,6 +83,8 @@
                 "source_language": "Source Language",
                 "target_language": "Target Language",
                 "second_language": "Secondary Target Language",
+                "recognize_language": "Screenshot OCR Language",
+                "screenshot_auto_translate": "Auto Translate after Screenshot (off = edit/append first)",
                 "auto_copy": "Auto Copy",
                 "source": "Source",
                 "target": "Target",
@@ -134,8 +135,7 @@
                 "title": "Hotkey Settings",
                 "selection_translate": "Selection Translation",
                 "input_translate": "Text Translation",
-                "ocr_recognize": "Text Recognition",
-                "ocr_translate": "Screenshot Translation",
+                "ocr_translate": "Screenshot OCR / Vision (press again to append)",
                 "is_register": "The hotkey is already registered",
                 "success": "Hotkey registered successfully",
                 "set_hotkey": "Press to Set Hotkey"
@@ -144,7 +144,8 @@
                 "label": "Service",
                 "title": "Service Settings",
                 "translate": "Translate",
-                "recognize": "Recognize",
+                "recognize": "Vision LLM",
+                "vision_description": "Plain-text extraction always uses built-in offline System OCR automatically. Configure an optional multimodal Vision model here only for when you click 'Vision Analyze' on meme/sticker/formula screenshots.",
                 "collection": "Collection",
                 "least": "Please keep at least one",
                 "add_builtin_service": "Add Service",
@@ -218,10 +219,8 @@
                     "title": "System OCR"
                 },
                 "openai_vision": {
-                    "title": "OpenAI Vision OCR / LaTeX",
-                    "preset_latex": "Academic LaTeX",
-                    "preset_general": "General OCR",
-                    "preset_chat": "Chat Screenshot",
+                    "title": "OpenAI Vision LLM",
+                    "usage_hint": "Used when clicking 'Vision Analyze' in the translate popup. Sends all attached screenshots with the active prompt preset (e.g., Joke Explainer / Academic) to a vision-capable model.",
                     "empty_path": "Please enter Request Path",
                     "empty_model": "Please enter Model name"
                 }
@@ -247,16 +246,12 @@
             "retry": "Try again",
             "delete_newline": "Delete Newline",
             "translate_back": "Translate back",
-            "append_screenshot": "Append Screenshot"
-        },
-        "recognize": {
-            "recognize": "Recognize",
-            "translate": "Translate",
             "append_screenshot": "Append Screenshot",
-            "copy_img": "Copy Image",
-            "copy_text": "Copy",
-            "delete_newline": "Delete Newline",
-            "delete_space": "Delete Space"
+            "vision_analyze": "Vision Analyze",
+            "vision_analyze_tip": "Send attached screenshot(s) directly to Vision LLM (great for memes, stickers, formulas)",
+            "vision_not_configured": "No Vision LLM configured yet. Add one under Preferences -> Service -> Vision LLM (e.g., Gemini / GPT-4o-mini / Qwen-VL).",
+            "ocr_edit_placeholder": "Text extracted via offline OCR. Edit or append more screenshots, then click Translate or Vision Analyze…",
+            "images_unit": "img"
         }
     }
 }

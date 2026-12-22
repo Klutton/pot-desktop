@@ -77,7 +77,7 @@ fn build_window(label: &str, title: &str) -> (Window, bool) {
     match app_handle.get_window(label) {
         Some(v) => {
             info!("Window existence: {}", label);
-            v.set_focus().unwrap();
+            let _ = v.set_focus();
             (v, true)
         }
         None => {
@@ -117,16 +117,13 @@ fn build_window(label: &str, title: &str) -> (Window, bool) {
 
 pub fn config_window() {
     let (window, _exists) = build_window("config", "Config");
-    window
-        .set_min_size(Some(tauri::LogicalSize::new(800, 400)))
-        .unwrap();
-    window.set_size(tauri::LogicalSize::new(800, 600)).unwrap();
-    window.center().unwrap();
+    let _ = window.set_min_size(Some(tauri::LogicalSize::new(800, 400)));
+    let _ = window.set_size(tauri::LogicalSize::new(800, 600));
+    let _ = window.center();
 }
 
 fn translate_window() -> Window {
     use mouse_position::mouse_position::{Mouse, Position};
-    // Mouse physical position
     let mut mouse_position = match Mouse::get_mouse_position() {
         Mouse::Position { x, y } => Position { x, y },
         Mouse::Error => {
@@ -138,41 +135,37 @@ fn translate_window() -> Window {
     if exists {
         return window;
     }
-    window.set_skip_taskbar(true).unwrap();
-    // Get Translate Window Size
+    let _ = window.set_skip_taskbar(true);
     let width = match get("translate_window_width") {
-        Some(v) => v.as_i64().unwrap(),
+        Some(v) => v.as_i64().unwrap_or(380),
         None => {
-            set("translate_window_width", 350);
-            350
+            set("translate_window_width", 380);
+            380
         }
     };
     let height = match get("translate_window_height") {
-        Some(v) => v.as_i64().unwrap(),
+        Some(v) => v.as_i64().unwrap_or(460),
         None => {
-            set("translate_window_height", 420);
-            420
+            set("translate_window_height", 460);
+            460
         }
     };
 
     let monitor = window.current_monitor().unwrap().unwrap();
     let dpi = monitor.scale_factor();
 
-    window
-        .set_size(tauri::PhysicalSize::new(
-            (width as f64) * dpi,
-            (height as f64) * dpi,
-        ))
-        .unwrap();
+    let _ = window.set_size(tauri::PhysicalSize::new(
+        (width as f64) * dpi,
+        (height as f64) * dpi,
+    ));
 
     let position_type = match get("translate_window_position") {
-        Some(v) => v.as_str().unwrap().to_string(),
+        Some(v) => v.as_str().unwrap_or("mouse").to_string(),
         None => "mouse".to_string(),
     };
 
     match position_type.as_str() {
         "mouse" => {
-            // Adjust window position
             let monitor_size = monitor.size();
             let monitor_size_width = monitor_size.width as f64;
             let monitor_size_height = monitor_size.height as f64;
@@ -197,28 +190,22 @@ fn translate_window() -> Window {
                 }
             }
 
-            window
-                .set_position(tauri::PhysicalPosition::new(
-                    mouse_position.x,
-                    mouse_position.y,
-                ))
-                .unwrap();
+            let _ = window.set_position(tauri::PhysicalPosition::new(
+                mouse_position.x,
+                mouse_position.y,
+            ));
         }
         _ => {
-            let position_x = match get("translate_window_position_x") {
-                Some(v) => v.as_i64().unwrap(),
-                None => 0,
-            };
-            let position_y = match get("translate_window_position_y") {
-                Some(v) => v.as_i64().unwrap(),
-                None => 0,
-            };
-            window
-                .set_position(tauri::PhysicalPosition::new(
-                    (position_x as f64) * dpi,
-                    (position_y as f64) * dpi,
-                ))
-                .unwrap();
+            let position_x = get("translate_window_position_x")
+                .and_then(|v| v.as_i64())
+                .unwrap_or(0);
+            let position_y = get("translate_window_position_y")
+                .and_then(|v| v.as_i64())
+                .unwrap_or(0);
+            let _ = window.set_position(tauri::PhysicalPosition::new(
+                (position_x as f64) * dpi,
+                (position_y as f64) * dpi,
+            ));
         }
     }
 
@@ -227,22 +214,19 @@ fn translate_window() -> Window {
 
 pub fn selection_translate() {
     use selection::get_text;
-    // Get Selected Text
     let text = get_text();
     if !text.trim().is_empty() {
         let app_handle = APP.get().unwrap();
-        // Write into State
         let state: tauri::State<StringWrapper> = app_handle.state();
         state.0.lock().unwrap().replace_range(.., &text);
     }
 
     let window = translate_window();
-    window.emit("new_text", text).unwrap();
+    let _ = window.emit("new_text", text);
 }
 
 pub fn input_translate() {
     let app_handle = APP.get().unwrap();
-    // Clear State
     let state: tauri::State<StringWrapper> = app_handle.state();
     state
         .0
@@ -250,24 +234,22 @@ pub fn input_translate() {
         .unwrap()
         .replace_range(.., "[INPUT_TRANSLATE]");
     let window = translate_window();
-    let position_type = match get("translate_window_position") {
-        Some(v) => v.as_str().unwrap().to_string(),
-        None => "mouse".to_string(),
-    };
+    let position_type = get("translate_window_position")
+        .and_then(|v| v.as_str().map(|s| s.to_string()))
+        .unwrap_or_else(|| "mouse".to_string());
     if position_type == "mouse" {
-        window.center().unwrap();
+        let _ = window.center();
     }
 
-    window.emit("new_text", "[INPUT_TRANSLATE]").unwrap();
+    let _ = window.emit("new_text", "[INPUT_TRANSLATE]");
 }
 
 pub fn text_translate(text: String) {
     let app_handle = APP.get().unwrap();
-    // Clear State
     let state: tauri::State<StringWrapper> = app_handle.state();
     state.0.lock().unwrap().replace_range(.., &text);
     let window = translate_window();
-    window.emit("new_text", text).unwrap();
+    let _ = window.emit("new_text", text);
 }
 
 pub fn image_translate() {
@@ -279,94 +261,22 @@ pub fn image_translate() {
         .unwrap()
         .replace_range(.., "[IMAGE_TRANSLATE]");
     let window = translate_window();
-    window.emit("new_text", "[IMAGE_TRANSLATE]").unwrap();
-}
-
-pub fn recognize_window() {
-    let (window, exists) = build_window("recognize", "Recognize");
-    if exists {
-        window.emit("new_image", "").unwrap();
-        return;
-    }
-    let width = match get("recognize_window_width") {
-        Some(v) => v.as_i64().unwrap(),
-        None => {
-            set("recognize_window_width", 800);
-            800
-        }
-    };
-    let height = match get("recognize_window_height") {
-        Some(v) => v.as_i64().unwrap(),
-        None => {
-            set("recognize_window_height", 400);
-            400
-        }
-    };
-    let monitor = window.current_monitor().unwrap().unwrap();
-    let dpi = monitor.scale_factor();
-    window
-        .set_size(tauri::PhysicalSize::new(
-            (width as f64) * dpi,
-            (height as f64) * dpi,
-        ))
-        .unwrap();
-    window.center().unwrap();
-    window.emit("new_image", "").unwrap();
+    let _ = window.emit("new_text", "[IMAGE_TRANSLATE]");
 }
 
 #[cfg(not(target_os = "macos"))]
-fn screenshot_window() -> Window {
-    let (window, _exists) = build_window("screenshot", "Screenshot");
-
-    window.set_skip_taskbar(true).unwrap();
-    #[cfg(target_os = "macos")]
-    {
-        let monitor = window.current_monitor().unwrap().unwrap();
-        let size = monitor.size();
-        window.set_decorations(false).unwrap();
-        window.set_size(*size).unwrap();
+fn screenshot_window() -> (Window, bool) {
+    let (window, exists) = build_window("screenshot", "Screenshot");
+    if exists {
+        return (window, true);
     }
 
-    #[cfg(not(target_os = "macos"))]
-    window.set_fullscreen(true).unwrap();
-
-    window.set_always_on_top(true).unwrap();
-    window
+    let _ = window.set_skip_taskbar(true);
+    let _ = window.set_fullscreen(true);
+    let _ = window.set_always_on_top(true);
+    (window, false)
 }
 
-pub fn ocr_recognize() {
-    #[cfg(target_os = "macos")]
-    {
-        let app_handle = APP.get().unwrap();
-        let mut app_cache_dir_path = cache_dir().expect("Get Cache Dir Failed");
-        app_cache_dir_path.push(&app_handle.config().tauri.bundle.identifier);
-        if !app_cache_dir_path.exists() {
-            // 创建目录
-            fs::create_dir_all(&app_cache_dir_path).expect("Create Cache Dir Failed");
-        }
-        app_cache_dir_path.push("pot_screenshot_cut.png");
-
-        let path = app_cache_dir_path.to_string_lossy().replace("\\\\?\\", "");
-        println!("Screenshot path: {}", path);
-        if let Ok(_output) = std::process::Command::new("/usr/sbin/screencapture")
-            .arg("-i")
-            .arg("-r")
-            .arg(path)
-            .output()
-        {
-            recognize_window();
-        }
-    }
-    #[cfg(not(target_os = "macos"))]
-    {
-        let window = screenshot_window();
-        let window_ = window.clone();
-        window.listen("success", move |event| {
-            recognize_window();
-            window_.unlisten(event.id())
-        });
-    }
-}
 #[cfg(not(target_os = "macos"))]
 pub fn ocr_append_screenshot_window(caller_label: String) {
     use std::sync::{
@@ -376,6 +286,9 @@ pub fn ocr_append_screenshot_window(caller_label: String) {
 
     let app_handle = APP.get().unwrap().clone();
     std::thread::spawn(move || {
+        if app_handle.get_window("screenshot").is_some() {
+            return;
+        }
         if let Some(caller) = app_handle.get_window(&caller_label) {
             let _ = caller.hide();
         }
@@ -390,20 +303,16 @@ pub fn ocr_append_screenshot_window(caller_label: String) {
         let label_ok = caller_label.clone();
         let label_destroy = caller_label.clone();
 
-        let window = screenshot_window();
-        let window_ = window.clone();
-        window.listen("success", move |event| {
+        let (window, exists) = screenshot_window();
+        if exists {
+            return;
+        }
+        window.once("success", move |_event| {
             succeeded_ok.store(true, Ordering::SeqCst);
-            window_.unlisten(event.id());
             if let Some(caller) = app_ok.get_window(&label_ok) {
                 let _ = caller.show();
                 let _ = caller.set_focus();
-                let ev = if label_ok == "translate" {
-                    "append_image_translate"
-                } else {
-                    "append_image"
-                };
-                let _ = caller.emit(ev, "");
+                let _ = caller.emit("append_image_translate", "");
             }
         });
 
@@ -449,48 +358,53 @@ pub fn ocr_append_screenshot_window(caller_label: String) {
             let _ = caller.show();
             let _ = caller.set_focus();
             if ok {
-                let ev = if caller_label == "translate" {
-                    "append_image_translate"
-                } else {
-                    "append_image"
-                };
-                let _ = caller.emit(ev, "");
+                let _ = caller.emit("append_image_translate", "");
             }
         }
     });
 }
 
+// Unified screenshot OCR / translate entry:
+// - If the translate window is already open, seamlessly hides it and appends the next screenshot.
+// - Otherwise starts a fresh screenshot session in the translate window.
 pub fn ocr_translate() {
+    let app_handle = APP.get().unwrap();
+    if app_handle.get_window("translate").is_some() {
+        ocr_append_screenshot_window("translate".to_string());
+        return;
+    }
+
     #[cfg(target_os = "macos")]
     {
-        let app_handle = APP.get().unwrap();
         let mut app_cache_dir_path = cache_dir().expect("Get Cache Dir Failed");
         app_cache_dir_path.push(&app_handle.config().tauri.bundle.identifier);
         if !app_cache_dir_path.exists() {
-            // 创建目录
-            fs::create_dir_all(&app_cache_dir_path).expect("Create Cache Dir Failed");
+            let _ = fs::create_dir_all(&app_cache_dir_path);
         }
         app_cache_dir_path.push("pot_screenshot_cut.png");
-
         let path = app_cache_dir_path.to_string_lossy().replace("\\\\?\\", "");
-        println!("Screenshot path: {}", path);
-        if let Ok(_output) = std::process::Command::new("/usr/sbin/screencapture")
+        if let Ok(status) = std::process::Command::new("/usr/sbin/screencapture")
             .arg("-i")
             .arg("-r")
             .arg(path)
-            .output()
+            .status()
         {
-            image_translate();
-            ();
+            if status.success() {
+                image_translate();
+            }
         }
     }
     #[cfg(not(target_os = "macos"))]
     {
-        let window = screenshot_window();
-        let window_ = window.clone();
-        window.listen("success", move |event| {
-            image_translate();
-            window_.unlisten(event.id())
+        let (window, exists) = screenshot_window();
+        if exists {
+            return;
+        }
+        window.once("success", move |_event| {
+            // Spawn off the event handler thread to avoid any WebView2 window-creation reentrancy
+            std::thread::spawn(|| {
+                image_translate();
+            });
         });
     }
 }

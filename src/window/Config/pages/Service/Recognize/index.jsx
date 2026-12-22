@@ -1,10 +1,9 @@
 import { DragDropContext, Draggable, Droppable } from 'react-beautiful-dnd';
 import { Card, Spacer, Button, useDisclosure } from '@nextui-org/react';
-import toast, { Toaster } from 'react-hot-toast';
 import { useTranslation } from 'react-i18next';
 import React, { useState } from 'react';
 
-import { useConfig, deleteKey, useToastStyle } from '../../../../../hooks';
+import { useConfig, deleteKey } from '../../../../../hooks';
 import { osType } from '../../../../../utils/env';
 import ServiceItem from './ServiceItem';
 import SelectModal from './SelectModal';
@@ -13,13 +12,10 @@ import ConfigModal from './ConfigModal';
 export default function Recognize() {
     const { isOpen: isSelectOpen, onOpen: onSelectOpen, onOpenChange: onSelectOpenChange } = useDisclosure();
     const { isOpen: isConfigOpen, onOpen: onConfigOpen, onOpenChange: onConfigOpenChange } = useDisclosure();
-    const [currentConfigKey, setCurrentConfigKey] = useState('system');
-    const [recognizeServiceInstanceList, setRecognizeServiceInstanceList] = useConfig('recognize_service_list', [
-        'system',
-    ]);
+    const [currentConfigKey, setCurrentConfigKey] = useState('openai_vision');
+    const [recognizeServiceInstanceList, setRecognizeServiceInstanceList] = useConfig('recognize_service_list', []);
 
     const { t } = useTranslation();
-    const toastStyle = useToastStyle();
 
     const reorder = (list, startIndex, endIndex) => {
         const result = Array.from(list);
@@ -35,10 +31,6 @@ export default function Recognize() {
     };
 
     const deleteServiceInstance = (instanceKey) => {
-        if (recognizeServiceInstanceList.length === 1) {
-            toast.error(t('config.service.least'), { style: toastStyle });
-            return;
-        }
         setRecognizeServiceInstanceList(recognizeServiceInstanceList.filter((x) => x !== instanceKey));
         deleteKey(instanceKey);
     };
@@ -51,12 +43,12 @@ export default function Recognize() {
 
     return (
         <>
-            <Toaster />
             <Card
                 className={`${
                     osType === 'Linux' ? 'h-[calc(100vh-140px)]' : 'h-[calc(100vh-120px)]'
                 } overflow-y-auto p-5 flex justify-between`}
             >
+                <p className='text-xs text-default-500 mb-3'>{t('config.service.vision_description')}</p>
                 <DragDropContext onDragEnd={onDragEnd}>
                     <Droppable droppableId='droppable' direction='vertical'>
                         {(provided) => (

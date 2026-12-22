@@ -10,6 +10,7 @@ import { info } from 'tauri-plugin-log-api';
 import LanguageArea from './components/LanguageArea';
 import SourceArea from './components/SourceArea';
 import TargetArea from './components/TargetArea';
+import VisionArea from './components/VisionArea';
 import * as builtinServices from '../../services/translate';
 import { whetherAvailableService } from '../../utils/service_instance';
 import { osType } from '../../utils/env';
@@ -66,7 +67,7 @@ export default function Translate() {
         'openai',
         'google',
     ]);
-    const [recognizeServiceInstanceList] = useConfig('recognize_service_list', ['system']);
+    const [recognizeServiceInstanceList] = useConfig('recognize_service_list', []);
     const [collectionServiceInstanceList] = useConfig('collection_service_list', []);
     const [hideLanguage] = useConfig('hide_language', false);
     const [pined, setPined] = useState(false);
@@ -236,6 +237,12 @@ export default function Translate() {
                         <LanguageArea />
                         <Spacer y={2} />
                     </div>
+                    {serviceInstanceConfigMap !== null && (
+                        <VisionArea
+                            visionServiceInstanceList={recognizeServiceInstanceList}
+                            serviceInstanceConfigMap={serviceInstanceConfigMap}
+                        />
+                    )}
                     <DragDropContext onDragEnd={onDragEnd}>
                         <Droppable droppableId='droppable' direction='vertical'>
                             {(provided) => (

@@ -2,7 +2,6 @@ import { Navigate } from 'react-router-dom';
 
 import Translate from '../pages/Translate';
 import Prompts from '../pages/Prompts';
-import Recognize from '../pages/Recognize';
 import General from '../pages/General';
 import Service from '../pages/Service';
 import History from '../pages/History';
@@ -22,10 +21,6 @@ const routes = [
     {
         path: '/prompts',
         element: <Prompts />,
-    },
-    {
-        path: '/recognize',
-        element: <Recognize />,
     },
     {
         path: '/hotkey',

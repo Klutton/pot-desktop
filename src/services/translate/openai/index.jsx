@@ -1,11 +1,8 @@
 import { fetch, Body } from '@tauri-apps/api/http';
-import { invoke } from '@tauri-apps/api/tauri';
-import { listen } from '@tauri-apps/api/event';
-import { nanoid } from 'nanoid';
 import { Language } from './info';
 import { defaultRequestArguments } from './Config';
 import { store } from '../../../utils/store';
-import { resolveOpenAIChatUrl, stripThinkTags, createSseParser } from '../../../utils/openai_url';
+import { resolveOpenAIChatUrl, stripThinkTags, streamOpenAIChat } from '../../../utils/openai_url';
 import {
     PROMPT_PRESETS_CONFIG_KEY,
     ACTIVE_PROMPT_CONFIG_KEY,
@@ -19,77 +16,6 @@ function cleanFinalText(text) {
         target = target.slice(1, -1).trim();
     }
     return target;
-}
-
-async function streamViaRustProxy(url, headers, bodyObj, onContent) {
-    const requestId = nanoid();
-    const parser = createSseParser(onContent);
-
-    return await new Promise(async (resolve, reject) => {
-        let settled = false;
-        const finish = (fn, arg) => {
-            if (settled) return;
-            settled = true;
-            unlisten();
-            fn(arg);
-        };
-
-        const unlisten = await listen(`http-stream-${requestId}`, (event) => {
-            const payload = event.payload;
-            if (!payload) return;
-            if (payload.type === 'chunk') {
-                parser.feed(payload.data || '');
-            } else if (payload.type === 'done') {
-                parser.flush();
-                finish(resolve);
-            } else if (payload.type === 'error') {
-                finish(reject, new Error(payload.message || 'Stream error'));
-            }
-        });
-
-        invoke('http_stream_post', {
-            requestId,
-            url,
-            headers,
-            body: JSON.stringify(bodyObj),
-        }).catch((err) => {
-            finish(reject, new Error(String(err)));
-        });
-    });
-}
-
-async function streamViaWebFetch(url, headers, bodyObj, onContent) {
-    const res = await window.fetch(url, {
-        method: 'POST',
-        headers,
-        body: JSON.stringify(bodyObj),
-    });
-    if (!res.ok) {
-        const errText = await res.text().catch(() => '');
-        const brief = errText.length > 300 ? errText.slice(0, 300) + '...' : errText;
-        throw `Http Request Error\nHttp Status: ${res.status}\n${brief}`;
-    }
-    if (!res.body) {
-        throw 'Empty response body in stream mode';
-    }
-
-    const reader = res.body.getReader();
-    const decoder = new TextDecoder('utf-8');
-    const parser = createSseParser(onContent);
-
-    try {
-        while (true) {
-            const { done, value } = await reader.read();
-            if (done) {
-                parser.feed(decoder.decode());
-                parser.flush();
-                break;
-            }
-            parser.feed(decoder.decode(value, { stream: true }));
-        }
-    } finally {
-        reader.releaseLock();
-    }
 }
 
 async function resolvePromptMessages(config, optionsPromptList) {
@@ -173,12 +99,7 @@ export async function translate(text, from, to, options = {}) {
             }
         };
 
-        const proxyEnable = await store.get('proxy_enable');
-        if (proxyEnable) {
-            await streamViaRustProxy(apiUrl, headers, body, onContent);
-        } else {
-            await streamViaWebFetch(apiUrl, headers, body, onContent);
-        }
+        await streamOpenAIChat(apiUrl, headers, body, onContent);
 
         const finalResult = cleanFinalText(rawTarget);
         if (setResult) {

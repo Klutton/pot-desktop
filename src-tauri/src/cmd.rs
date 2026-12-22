@@ -13,9 +13,12 @@ pub fn get_text(state: tauri::State<StringWrapper>) -> String {
     state.0.lock().unwrap().to_string()
 }
 
-#[tauri::command]
-pub fn text_translate_cmd(text: String) {
-    text_translate(text);
+#[tauri::command(async)]
+pub async fn text_translate_cmd(text: String) {
+    // Always create/show translate window off the main UI thread to prevent WebView2 deadlock on Windows
+    std::thread::spawn(move || {
+        text_translate(text);
+    });
 }
 
 #[tauri::command]

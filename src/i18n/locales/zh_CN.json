@@ -74,8 +74,7 @@
                     "config": "偏好设置",
                     "translate": "打开翻译窗口",
                     "disable": "禁用",
-                    "ocr_recognize": "文字识别",
-                    "ocr_translate": "截图翻译"
+                    "ocr_translate": "截图识字 / 识图"
                 }
             },
             "translate": {
@@ -84,6 +83,8 @@
                 "source_language": "源语言",
                 "target_language": "目标语言",
                 "second_language": "第二目标语言",
+                "recognize_language": "截图 OCR 语言",
+                "screenshot_auto_translate": "截图后自动翻译（关闭则先编辑/追加截图）",
                 "auto_copy": "自动复制",
                 "source": "原文",
                 "target": "译文",
@@ -134,8 +135,7 @@
                 "title": "热键设置",
                 "selection_translate": "划词翻译",
                 "input_translate": "输入翻译",
-                "ocr_recognize": "文字识别",
-                "ocr_translate": "截图翻译",
+                "ocr_translate": "截图识字 / 识图（弹窗开启时按即追加）",
                 "is_register": "快捷键已被注册",
                 "success": "快捷键注册成功",
                 "set_hotkey": "按下按键设置快捷键"
@@ -144,7 +144,8 @@
                 "label": "服务设置",
                 "title": "服务设置",
                 "translate": "翻译",
-                "recognize": "文字识别",
+                "recognize": "识图模型 (Vision)",
+                "vision_description": "截图提取纯文本始终默认使用免费离线的 Windows 系统 OCR。此处仅用于配置可选的多模态视觉模型，当纯文字无法表达表情包、图片梗或公式时，在翻译窗点击「识图解析」才会调用。",
                 "collection": "生词本",
                 "least": "请至少保留一个",
                 "add_builtin_service": "添加服务",
@@ -218,10 +219,8 @@
                     "title": "系统 OCR"
                 },
                 "openai_vision": {
-                    "title": "OpenAI 多模态识图 / 公式",
-                    "preset_latex": "学术公式 (LaTeX)",
-                    "preset_general": "通用文字",
-                    "preset_chat": "聊天截图",
+                    "title": "OpenAI 多模态识图",
+                    "usage_hint": "点击翻译窗中的「识图解析」时，会把已附加的全部截图连同当前选中的提示词（如笑点解析 / 学术精翻）一并发给此视觉模型。请填写支持传图的模型（如 gemini-2.5-flash / gpt-4o-mini / qwen-vl）。",
                     "empty_path": "请填写请求地址",
                     "empty_model": "请填写模型名称"
                 }
@@ -247,16 +246,12 @@
             "retry": "重试",
             "delete_newline": "删除换行",
             "translate_back": "翻译回原文",
-            "append_screenshot": "追加截图"
-        },
-        "recognize": {
-            "recognize": "重新识别",
-            "translate": "翻译",
             "append_screenshot": "追加截图",
-            "copy_img": "复制图片",
-            "copy_text": "复制",
-            "delete_newline": "删除换行",
-            "delete_space": "删除空格"
+            "vision_analyze": "识图解析",
+            "vision_analyze_tip": "把已截原图直接发给多模态视觉模型解析（适合表情包/图片梗/公式）",
+            "vision_not_configured": "尚未配置视觉模型：请到「偏好设置 → 服务设置 → 识图模型 (Vision)」添加支持传图的模型（如 Gemini / GPT-4o-mini / Qwen-VL）。",
+            "ocr_edit_placeholder": "已通过本地 OCR 提取文字，可自由编辑或继续「追加截图」，完成后点「翻译」或「识图解析」…",
+            "images_unit": "图"
         }
     }
 }

@@ -24,6 +24,25 @@ pub fn init_config(app: &mut tauri::App) {
     }
     app.manage(StoreWrapper(Mutex::new(store)));
     let _ = check_service_available();
+    migrate_merged_screenshot_hotkey();
+}
+
+// Smoothly migrate old separate `hotkey_ocr_recognize` into unified `hotkey_ocr_translate`
+fn migrate_merged_screenshot_hotkey() {
+    let current_ocr_translate = get("hotkey_ocr_translate")
+        .and_then(|v| v.as_str().map(|s| s.to_string()))
+        .unwrap_or_default();
+    let old_ocr_recognize = get("hotkey_ocr_recognize")
+        .and_then(|v| v.as_str().map(|s| s.to_string()))
+        .unwrap_or_default();
+    if current_ocr_translate.is_empty() && !old_ocr_recognize.is_empty() {
+        info!(
+            "Migrating hotkey_ocr_recognize ({}) -> hotkey_ocr_translate",
+            old_ocr_recognize
+        );
+        set("hotkey_ocr_translate", old_ocr_recognize);
+        set("hotkey_ocr_recognize", "");
+    }
 }
 
 fn check_available(list: Vec<String>, builtin: Vec<&str>, fallback: Vec<&str>, key: &str) {
@@ -46,7 +65,8 @@ fn check_available(list: Vec<String>, builtin: Vec<&str>, fallback: Vec<&str>, k
 }
 
 pub fn check_service_available() -> Result<(), Error> {
-    let builtin_recognize_list: Vec<&str> = vec!["system", "openai_vision"];
+    // Offline system OCR is always built-in; recognize_service_list now holds optional Vision LLM services
+    let builtin_recognize_list: Vec<&str> = vec!["openai_vision"];
     let builtin_translate_list: Vec<&str> = vec!["openai", "google", "deepl", "tencent"];
     let builtin_collection_list: Vec<&str> = vec!["anki", "eudic"];
 
@@ -55,7 +75,7 @@ pub fn check_service_available() -> Result<(), Error> {
         check_available(
             recognize_service_list,
             builtin_recognize_list,
-            vec!["system"],
+            vec![],
             "recognize_service_list",
         );
     }
