@@ -246,11 +246,13 @@
             "copy": "复制",
             "retry": "重试",
             "delete_newline": "删除换行",
-            "translate_back": "翻译回原文"
+            "translate_back": "翻译回原文",
+            "append_screenshot": "追加截图"
         },
         "recognize": {
             "recognize": "重新识别",
             "translate": "翻译",
+            "append_screenshot": "追加截图",
             "copy_img": "复制图片",
             "copy_text": "复制",
             "delete_newline": "删除换行",

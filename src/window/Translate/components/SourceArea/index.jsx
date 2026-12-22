@@ -1,13 +1,12 @@
 import { Button, Card, CardBody, CardFooter, ButtonGroup, Chip, Tooltip, Spacer } from '@nextui-org/react';
 import React, { useEffect, useRef, useState } from 'react';
 import { writeText } from '@tauri-apps/api/clipboard';
-import { HiOutlineVolumeUp } from 'react-icons/hi';
+import { HiOutlineVolumeUp, HiTranslate } from 'react-icons/hi';
 import { appWindow } from '@tauri-apps/api/window';
 import toast, { Toaster } from 'react-hot-toast';
 import { listen } from '@tauri-apps/api/event';
-import { MdContentCopy, MdSmartButton } from 'react-icons/md';
+import { MdContentCopy, MdSmartButton, MdAddAPhoto } from 'react-icons/md';
 import { useTranslation } from 'react-i18next';
-import { HiTranslate } from 'react-icons/hi';
 import { LuDelete } from 'react-icons/lu';
 import { invoke } from '@tauri-apps/api';
 import { atom, useAtom } from 'jotai';
@@ -20,11 +19,10 @@ import detect from '../../../../utils/lang_detect';
 export const sourceTextAtom = atom('');
 export const detectLanguageAtom = atom('');
 
-let unlisten = null;
 let sourceTextChangeTimer = null;
 
 export default function SourceArea(props) {
-    const { serviceInstanceConfigMap } = props;
+    const { serviceInstanceConfigMap, pinWindow } = props;
     const [appFontSize] = useConfig('app_font_size', 16);
     const [sourceText, setSourceText, syncSourceText] = useSyncAtom(sourceTextAtom);
     const [detectLanguage, setDetectLanguage] = useAtom(detectLanguageAtom);
@@ -36,9 +34,12 @@ export default function SourceArea(props) {
     const [hideWindow] = useConfig('translate_hide_window', false);
     const [hideSource] = useConfig('hide_source', false);
     const [windowType, setWindowType] = useState('[SELECTION_TRANSLATE]');
+    const [appendingOcr, setAppendingOcr] = useState(false);
     const toastStyle = useToastStyle();
     const { t } = useTranslation();
     const textAreaRef = useRef();
+    const sourceTextRef = useRef(sourceText);
+    sourceTextRef.current = sourceText;
     const speak = useVoice();
 
     const detect_language = async (text) => {
@@ -47,71 +48,122 @@ export default function SourceArea(props) {
         return detected;
     };
 
-    const handleNewText = async (text) => {
-        text = text.trim();
-        if (hideWindow) {
+    const applyRecognizedOrSelected = (rawText, forceAppend = false) => {
+        let newText = rawText.trim();
+        if (deleteNewline) {
+            newText = newText.replace(/\-\s+/g, '').replace(/\s+/g, ' ');
+        }
+        const shouldAppend = forceAppend || Boolean(incrementalTranslate);
+        const existing = (sourceTextRef.current || '').trim();
+        const combined = shouldAppend && existing ? `${existing}\n\n${newText}` : newText;
+        setSourceText(combined);
+        detect_language(combined).then(() => syncSourceText(combined));
+    };
+
+    const runImageOcr = async (forceAppend = false) => {
+        const base64 = await invoke('get_base64');
+        const serviceInstanceKey = recognizeServiceList?.[0] || 'system';
+        const serviceName = getServiceName(serviceInstanceKey);
+        const service = recognizeServices[serviceName];
+        if (!service || !(recognizeLanguage in service.Language)) {
+            if (forceAppend) {
+                toast.error('Language not supported', { style: toastStyle });
+            } else {
+                setSourceText('Language not supported');
+            }
+            return;
+        }
+        const instanceConfig = serviceInstanceConfigMap[serviceInstanceKey] ?? {};
+        if (forceAppend) setAppendingOcr(true);
+        try {
+            const v = await service.recognize(base64, service.Language[recognizeLanguage], {
+                config: instanceConfig,
+            });
+            applyRecognizedOrSelected(v, forceAppend);
+        } catch (e) {
+            if (forceAppend) {
+                toast.error(e.toString(), { style: toastStyle });
+            } else {
+                setSourceText(e.toString());
+            }
+        } finally {
+            if (forceAppend) setAppendingOcr(false);
+        }
+    };
+
+    const handleNewText = async (text, forceAppend = false) => {
+        text = (text || '').trim();
+        if (hideWindow && !forceAppend) {
             appWindow.hide();
         } else {
             appWindow.show();
             appWindow.setFocus();
         }
-        setDetectLanguage('');
+        if (!forceAppend) {
+            setDetectLanguage('');
+        }
         if (text === '[INPUT_TRANSLATE]') {
             setWindowType('[INPUT_TRANSLATE]');
             appWindow.show();
             appWindow.setFocus();
-            setSourceText('', true);
+            setSourceText('');
+            syncSourceText('');
         } else if (text === '[IMAGE_TRANSLATE]') {
             setWindowType('[IMAGE_TRANSLATE]');
-            const base64 = await invoke('get_base64');
-            const serviceInstanceKey = recognizeServiceList?.[0] || 'system';
-            const serviceName = getServiceName(serviceInstanceKey);
-            const service = recognizeServices[serviceName];
-            if (service && recognizeLanguage in service.Language) {
-                const instanceConfig = serviceInstanceConfigMap[serviceInstanceKey] ?? {};
-                service
-                    .recognize(base64, service.Language[recognizeLanguage], {
-                        config: instanceConfig,
-                    })
-                    .then(
-                        (v) => {
-                            let newText = v.trim();
-                            if (deleteNewline) {
-                                newText = v.replace(/\-\s+/g, '').replace(/\s+/g, ' ');
-                            }
-                            if (incrementalTranslate) {
-                                setSourceText((old) => old + ' ' + newText);
-                            } else {
-                                setSourceText(newText);
-                            }
-                            detect_language(newText).then(() => syncSourceText());
-                        },
-                        (e) => {
-                            setSourceText(e.toString());
-                        }
-                    );
-            } else {
-                setSourceText('Language not supported');
-            }
+            await runImageOcr(forceAppend);
         } else {
             setWindowType('[SELECTION_TRANSLATE]');
-            let newText = text.trim();
-            if (deleteNewline) {
-                newText = text.replace(/\-\s+/g, '').replace(/\s+/g, ' ');
-            }
-            if (incrementalTranslate) {
-                setSourceText((old) => old + ' ' + newText);
-            } else {
-                setSourceText(newText);
-            }
-            detect_language(newText).then(() => syncSourceText());
+            applyRecognizedOrSelected(text, forceAppend);
         }
     };
+
+    // Keep latest callback in a ref so event listeners never hold stale config closures
+    const handleNewTextRef = useRef(handleNewText);
+    handleNewTextRef.current = handleNewText;
+
+    useEffect(() => {
+        const unlistenNewText = listen('new_text', (event) => {
+            appWindow.setFocus();
+            handleNewTextRef.current(event.payload, false);
+        });
+        const unlistenAppendImg = listen('append_image_translate', () => {
+            appWindow.setFocus();
+            handleNewTextRef.current('[IMAGE_TRANSLATE]', true);
+        });
+        return () => {
+            unlistenNewText.then((f) => f());
+            unlistenAppendImg.then((f) => f());
+        };
+    }, []);
+
+    const initializedRef = useRef(false);
+    useEffect(() => {
+        if (
+            !initializedRef.current &&
+            deleteNewline !== null &&
+            incrementalTranslate !== null &&
+            recognizeLanguage !== null &&
+            recognizeServiceList !== null &&
+            hideWindow !== null
+        ) {
+            initializedRef.current = true;
+            invoke('get_text').then((v) => {
+                handleNewTextRef.current(v, false);
+            });
+        }
+    }, [deleteNewline, incrementalTranslate, recognizeLanguage, recognizeServiceList, hideWindow]);
+
+    useEffect(() => {
+        if (textAreaRef.current) {
+            textAreaRef.current.style.height = '50px';
+            textAreaRef.current.style.height = textAreaRef.current.scrollHeight + 'px';
+        }
+    }, [sourceText]);
 
     const keyDown = (event) => {
         if (event.key === 'Enter' && !event.shiftKey) {
             event.preventDefault();
-            detect_language(sourceText).then(() => syncSourceText());
+            detect_language(sourceText).then(() => syncSourceText(sourceText));
         }
         if (event.key === 'Escape') {
             appWindow.close();
@@ -126,48 +178,15 @@ export default function SourceArea(props) {
         speak(sourceText, detected);
     };
 
-    useEffect(() => {
-        if (hideWindow !== null) {
-            if (unlisten) {
-                unlisten.then((f) => f());
-            }
-            unlisten = listen('new_text', (event) => {
-                appWindow.setFocus();
-                handleNewText(event.payload);
-            });
-        }
-    }, [hideWindow]);
-
-    useEffect(() => {
-        if (
-            deleteNewline !== null &&
-            incrementalTranslate !== null &&
-            recognizeLanguage !== null &&
-            recognizeServiceList !== null &&
-            hideWindow !== null
-        ) {
-            invoke('get_text').then((v) => {
-                handleNewText(v);
-            });
-        }
-    }, [deleteNewline, incrementalTranslate, recognizeLanguage, recognizeServiceList, hideWindow]);
-
-    useEffect(() => {
-        if (textAreaRef.current) {
-            textAreaRef.current.style.height = '50px';
-            textAreaRef.current.style.height = textAreaRef.current.scrollHeight + 'px';
-        }
-    }, [sourceText]);
-
     const changeSourceText = async (text) => {
         setDetectLanguage('');
-        await setSourceText(text);
+        setSourceText(text);
         if (dynamicTranslate) {
             if (sourceTextChangeTimer) {
                 clearTimeout(sourceTextChangeTimer);
             }
             sourceTextChangeTimer = setTimeout(() => {
-                detect_language(text).then(() => syncSourceText());
+                detect_language(text).then(() => syncSourceText(text));
             }, 1000);
         }
     };
@@ -180,7 +199,8 @@ export default function SourceArea(props) {
                     <textarea
                         autoFocus
                         ref={textAreaRef}
-                        className={`text-[${appFontSize}px] bg-content1 h-full resize-none outline-none`}
+                        style={{ fontSize: `${appFontSize}px` }}
+                        className='bg-content1 h-full resize-none outline-none'
                         value={sourceText}
                         onKeyDown={keyDown}
                         onChange={(e) => changeSourceText(e.target.value)}
@@ -222,10 +242,24 @@ export default function SourceArea(props) {
                                     onPress={() => {
                                         const newText = sourceText.replace(/\-\s+/g, '').replace(/\s+/g, ' ');
                                         setSourceText(newText);
-                                        detect_language(newText).then(() => syncSourceText());
+                                        detect_language(newText).then(() => syncSourceText(newText));
                                     }}
                                 >
                                     <MdSmartButton className='text-[16px]' />
+                                </Button>
+                            </Tooltip>
+                            <Tooltip content={t('translate.append_screenshot')}>
+                                <Button
+                                    isIconOnly
+                                    variant='light'
+                                    size='sm'
+                                    isLoading={appendingOcr}
+                                    onPress={() => {
+                                        if (pinWindow) pinWindow();
+                                        invoke('ocr_append_screenshot', { callerLabel: 'translate' });
+                                    }}
+                                >
+                                    <MdAddAPhoto className='text-[16px]' />
                                 </Button>
                             </Tooltip>
                             <Tooltip content={t('common.clear')}>
@@ -255,7 +289,7 @@ export default function SourceArea(props) {
                             className='text-[14px] font-bold'
                             startContent={<HiTranslate className='text-[16px]' />}
                             onPress={() => {
-                                detect_language(sourceText).then(() => syncSourceText());
+                                detect_language(sourceText).then(() => syncSourceText(sourceText));
                             }}
                         />
                     </Tooltip>

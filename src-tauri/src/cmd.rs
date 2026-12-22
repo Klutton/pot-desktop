@@ -1,6 +1,6 @@
 use crate::config::{get, StoreWrapper};
 use crate::error::Error;
-use crate::window::text_translate;
+use crate::window::{ocr_append_screenshot_window, text_translate};
 use crate::StringWrapper;
 use crate::APP;
 use log::{error, info};
@@ -16,6 +16,11 @@ pub fn get_text(state: tauri::State<StringWrapper>) -> String {
 #[tauri::command]
 pub fn text_translate_cmd(text: String) {
     text_translate(text);
+}
+
+#[tauri::command]
+pub fn ocr_append_screenshot(caller_label: String) {
+    ocr_append_screenshot_window(caller_label);
 }
 
 #[tauri::command]

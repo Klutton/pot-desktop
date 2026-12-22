@@ -1,8 +1,8 @@
-import { Card, CardBody, CardFooter, Button, Skeleton, ButtonGroup, Tooltip } from '@nextui-org/react';
+import { Card, CardBody, CardFooter, Button, Skeleton, ButtonGroup, Tooltip, Spinner } from '@nextui-org/react';
 import { sendNotification } from '@tauri-apps/api/notification';
 import { writeText } from '@tauri-apps/api/clipboard';
 import { atom, useAtom, useAtomValue } from 'jotai';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useRef } from 'react';
 import { CgSpaceBetween } from 'react-icons/cg';
 import { MdContentCopy, MdSmartButton } from 'react-icons/md';
 import { useTranslation } from 'react-i18next';
@@ -12,7 +12,7 @@ import { getServiceName } from '../../../utils/service_instance';
 import { currentServiceInstanceKeyAtom, languageAtom, recognizeFlagAtom } from '../ControlArea';
 import * as builtinServices from '../../../services/recognize';
 import { useConfig } from '../../../hooks';
-import { base64Atom } from '../ImageArea';
+import { imageEventAtom } from '../ImageArea';
 
 export const textAtom = atom('');
 let recognizeId = 0;
@@ -25,64 +25,80 @@ export default function TextArea(props) {
     const recognizeFlag = useAtomValue(recognizeFlagAtom);
     const currentServiceInstanceKey = useAtomValue(currentServiceInstanceKeyAtom);
     const language = useAtomValue(languageAtom);
-    const base64 = useAtomValue(base64Atom);
+    const imageEvent = useAtomValue(imageEventAtom);
     const [loading, setLoading] = useState(false);
+    const [appending, setAppending] = useState(false);
     const [text, setText] = useAtom(textAtom);
     const [error, setError] = useState('');
+    const textRef = useRef(text);
+    textRef.current = text;
+    const lastSeqRef = useRef('');
     const { t } = useTranslation();
 
     useEffect(() => {
-        setText('');
-        setError('');
-        if (
-            base64 !== '' &&
-            currentServiceInstanceKey &&
-            autoCopy !== null &&
-            deleteNewline !== null &&
-            hideWindow !== null
-        ) {
-            const serviceName = getServiceName(currentServiceInstanceKey);
-            const service = builtinServices[serviceName];
-            const instanceConfig = serviceInstanceConfigMap[currentServiceInstanceKey] ?? {};
-
-            if (service && language in service.Language) {
-                setLoading(true);
-                const id = nanoid();
-                recognizeId = id;
-                service
-                    .recognize(base64, service.Language[language], { config: instanceConfig })
-                    .then(
-                        (v) => {
-                            if (recognizeId !== id) return;
-                            v = v.trim();
-                            if (deleteNewline) {
-                                v = v.replace(/\-\s+/g, '').replace(/\s+/g, ' ');
-                            }
-                            setText(v);
-                            setLoading(false);
-                            if (autoCopy) {
-                                writeText(v).then(() => {
-                                    if (hideWindow) {
-                                        sendNotification({
-                                            title: t('common.write_clipboard'),
-                                            body: v,
-                                        });
-                                    }
-                                });
-                            }
-                        },
-                        (e) => {
-                            if (recognizeId !== id) return;
-                            setError(e.toString());
-                            setLoading(false);
-                        }
-                    );
-            } else {
-                setError('Language not supported');
-                setLoading(false);
-            }
+        const { base64, append, seq } = imageEvent;
+        if (!base64 || !currentServiceInstanceKey || autoCopy === null || deleteNewline === null || hideWindow === null) {
+            return;
         }
-    }, [base64, currentServiceInstanceKey, language, recognizeFlag, autoCopy, deleteNewline, hideWindow]);
+
+        const isAppendRun = append && seq !== lastSeqRef.current;
+        lastSeqRef.current = seq;
+
+        setError('');
+        if (!isAppendRun) {
+            setText('');
+        }
+
+        const serviceName = getServiceName(currentServiceInstanceKey);
+        const service = builtinServices[serviceName];
+        const instanceConfig = serviceInstanceConfigMap[currentServiceInstanceKey] ?? {};
+
+        if (service && language in service.Language) {
+            if (isAppendRun) {
+                setAppending(true);
+            } else {
+                setLoading(true);
+            }
+            const id = nanoid();
+            recognizeId = id;
+            service
+                .recognize(base64, service.Language[language], { config: instanceConfig })
+                .then(
+                    (v) => {
+                        if (recognizeId !== id) return;
+                        let piece = v.trim();
+                        if (deleteNewline) {
+                            piece = piece.replace(/\-\s+/g, '').replace(/\s+/g, ' ');
+                        }
+                        const existing = (textRef.current || '').trim();
+                        const finalVal = isAppendRun && existing ? `${existing}\n\n${piece}` : piece;
+                        setText(finalVal);
+                        setLoading(false);
+                        setAppending(false);
+                        if (autoCopy) {
+                            writeText(finalVal).then(() => {
+                                if (hideWindow && !isAppendRun) {
+                                    sendNotification({
+                                        title: t('common.write_clipboard'),
+                                        body: finalVal,
+                                    });
+                                }
+                            });
+                        }
+                    },
+                    (e) => {
+                        if (recognizeId !== id) return;
+                        setError(e.toString());
+                        setLoading(false);
+                        setAppending(false);
+                    }
+                );
+        } else {
+            setError('Language not supported');
+            setLoading(false);
+            setAppending(false);
+        }
+    }, [imageEvent, currentServiceInstanceKey, language, recognizeFlag, autoCopy, deleteNewline, hideWindow]);
 
     return (
         <Card shadow='none' className='bg-content1 h-full ml-[6px] mr-[12px]' radius='10'>
@@ -118,7 +134,7 @@ export default function TextArea(props) {
                     </>
                 )}
             </CardBody>
-            <CardFooter className='bg-content1 flex justify-start px-[12px]'>
+            <CardFooter className='bg-content1 flex justify-between items-center px-[12px]'>
                 <ButtonGroup>
                     <Tooltip content={t('recognize.copy_text')}>
                         <Button isIconOnly size='sm' variant='light' onPress={() => writeText(text)}>
@@ -146,6 +162,7 @@ export default function TextArea(props) {
                         </Button>
                     </Tooltip>
                 </ButtonGroup>
+                {appending && <Spinner size='sm' />}
             </CardFooter>
         </Card>
     );

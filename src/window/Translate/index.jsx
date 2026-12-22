@@ -37,9 +37,13 @@ const listenBlur = () => {
 
 let unlisten = listenBlur();
 const unlistenBlur = () => {
-    unlisten.then((f) => {
-        f();
-    });
+    if (unlisten) {
+        const pending = unlisten;
+        unlisten = null;
+        pending.then((f) => {
+            f();
+        });
+    }
 };
 
 void listen('tauri://focus', () => {
@@ -67,6 +71,16 @@ export default function Translate() {
     const [hideLanguage] = useConfig('hide_language', false);
     const [pined, setPined] = useState(false);
     const [serviceInstanceConfigMap, setServiceInstanceConfigMap] = useState(null);
+
+    const pinWindow = () => {
+        if (blurTimeout) {
+            clearTimeout(blurTimeout);
+            blurTimeout = null;
+        }
+        unlistenBlur();
+        appWindow.setAlwaysOnTop(true);
+        setPined(true);
+    };
 
     const reorder = (list, startIndex, endIndex) => {
         const result = Array.from(list);
@@ -212,7 +226,10 @@ export default function Translate() {
                 <div className='h-full overflow-y-auto'>
                     <div>
                         {serviceInstanceConfigMap !== null && (
-                            <SourceArea serviceInstanceConfigMap={serviceInstanceConfigMap} />
+                            <SourceArea
+                                serviceInstanceConfigMap={serviceInstanceConfigMap}
+                                pinWindow={pinWindow}
+                            />
                         )}
                     </div>
                     <div className={`${hideLanguage && 'hidden'}`}>

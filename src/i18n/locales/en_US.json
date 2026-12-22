@@ -246,11 +246,13 @@
             "copy": "Copy",
             "retry": "Try again",
             "delete_newline": "Delete Newline",
-            "translate_back": "Translate back"
+            "translate_back": "Translate back",
+            "append_screenshot": "Append Screenshot"
         },
         "recognize": {
             "recognize": "Recognize",
             "translate": "Translate",
+            "append_screenshot": "Append Screenshot",
             "copy_img": "Copy Image",
             "copy_text": "Copy",
             "delete_newline": "Delete Newline",

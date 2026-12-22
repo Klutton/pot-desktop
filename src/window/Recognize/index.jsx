@@ -29,7 +29,11 @@ const listenBlur = () => {
 
 let unlisten = listenBlur();
 const unlistenBlur = () => {
-    unlisten.then((f) => f());
+    if (unlisten) {
+        const pending = unlisten;
+        unlisten = null;
+        pending.then((f) => f());
+    }
 };
 
 void listen('tauri://focus', () => {
@@ -41,6 +45,16 @@ export default function Recognize() {
     const [pined, setPined] = useState(false);
     const [serviceInstanceList] = useConfig('recognize_service_list', ['system']);
     const [serviceInstanceConfigMap, setServiceInstanceConfigMap] = useState(null);
+
+    const pinWindow = () => {
+        if (blurTimeout) {
+            clearTimeout(blurTimeout);
+            blurTimeout = null;
+        }
+        unlistenBlur();
+        appWindow.setAlwaysOnTop(true);
+        setPined(true);
+    };
 
     useEffect(() => {
         if (serviceInstanceList !== null) {
@@ -107,6 +121,7 @@ export default function Recognize() {
                     <ControlArea
                         serviceInstanceList={availableList}
                         serviceInstanceConfigMap={serviceInstanceConfigMap}
+                        pinWindow={pinWindow}
                     />
                 </div>
             </div>

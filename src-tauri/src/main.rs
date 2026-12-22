@@ -99,6 +99,7 @@ fn main() {
             reload_store,
             get_text,
             text_translate_cmd,
+            ocr_append_screenshot,
             http_stream_post,
             cut_image,
             get_base64,

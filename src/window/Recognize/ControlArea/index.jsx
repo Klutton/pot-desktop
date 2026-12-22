@@ -4,6 +4,7 @@ import { invoke } from '@tauri-apps/api/tauri';
 import { useTranslation } from 'react-i18next';
 import { HiTranslate } from 'react-icons/hi';
 import { GiCycle } from 'react-icons/gi';
+import { MdAddAPhoto } from 'react-icons/md';
 import React, { useEffect } from 'react';
 import { nanoid } from 'nanoid';
 import * as builtinService from '../../../services/recognize';
@@ -18,7 +19,7 @@ export const languageAtom = atom();
 export const recognizeFlagAtom = atom();
 
 export default function ControlArea(props) {
-    const { serviceInstanceConfigMap, serviceInstanceList } = props;
+    const { serviceInstanceConfigMap, serviceInstanceList, pinWindow } = props;
     const [recognizeLanguage] = useConfig('recognize_language', 'auto');
     const setRecognizeFlag = useSetAtom(recognizeFlagAtom);
     const [currentServiceInstanceKey, setCurrentServiceInstanceKey] = useAtom(currentServiceInstanceKeyAtom);
@@ -114,6 +115,19 @@ export default function ControlArea(props) {
                 onPress={() => setRecognizeFlag(nanoid())}
             >
                 {t('recognize.recognize')}
+            </Button>
+            <Button
+                variant='flat'
+                color='success'
+                size='sm'
+                className='my-auto'
+                startContent={<MdAddAPhoto className='text-[16px]' />}
+                onPress={() => {
+                    if (pinWindow) pinWindow();
+                    invoke('ocr_append_screenshot', { callerLabel: 'recognize' });
+                }}
+            >
+                {t('recognize.append_screenshot')}
             </Button>
             <Button
                 variant='flat'

@@ -6,7 +6,8 @@ export const useSyncAtom = (atom) => {
     const [atomValue, setAtomValue] = useAtom(atom);
     const [localValue, setLocalValue, getLocalValue] = useGetState(atomValue);
 
-    const syncAtom = () => setAtomValue(getLocalValue());
+    const syncAtom = (overrideValue) =>
+        setAtomValue(overrideValue !== undefined ? overrideValue : getLocalValue());
 
     return [localValue, setLocalValue, syncAtom];
 };

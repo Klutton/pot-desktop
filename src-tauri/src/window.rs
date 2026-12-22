@@ -367,6 +367,99 @@ pub fn ocr_recognize() {
         });
     }
 }
+#[cfg(not(target_os = "macos"))]
+pub fn ocr_append_screenshot_window(caller_label: String) {
+    use std::sync::{
+        atomic::{AtomicBool, Ordering},
+        Arc,
+    };
+
+    let app_handle = APP.get().unwrap().clone();
+    std::thread::spawn(move || {
+        if let Some(caller) = app_handle.get_window(&caller_label) {
+            let _ = caller.hide();
+        }
+        // Wait briefly so the caller window disappears before grabbing the desktop screenshot
+        std::thread::sleep(std::time::Duration::from_millis(160));
+
+        let succeeded = Arc::new(AtomicBool::new(false));
+        let succeeded_ok = succeeded.clone();
+        let succeeded_destroy = succeeded.clone();
+        let app_ok = app_handle.clone();
+        let app_destroy = app_handle.clone();
+        let label_ok = caller_label.clone();
+        let label_destroy = caller_label.clone();
+
+        let window = screenshot_window();
+        let window_ = window.clone();
+        window.listen("success", move |event| {
+            succeeded_ok.store(true, Ordering::SeqCst);
+            window_.unlisten(event.id());
+            if let Some(caller) = app_ok.get_window(&label_ok) {
+                let _ = caller.show();
+                let _ = caller.set_focus();
+                let ev = if label_ok == "translate" {
+                    "append_image_translate"
+                } else {
+                    "append_image"
+                };
+                let _ = caller.emit(ev, "");
+            }
+        });
+
+        window.on_window_event(move |event| {
+            if let tauri::WindowEvent::Destroyed = event {
+                if !succeeded_destroy.load(Ordering::SeqCst) {
+                    if let Some(caller) = app_destroy.get_window(&label_destroy) {
+                        let _ = caller.show();
+                        let _ = caller.set_focus();
+                    }
+                }
+            }
+        });
+    });
+}
+
+#[cfg(target_os = "macos")]
+pub fn ocr_append_screenshot_window(caller_label: String) {
+    let app_handle = APP.get().unwrap().clone();
+    std::thread::spawn(move || {
+        if let Some(caller) = app_handle.get_window(&caller_label) {
+            let _ = caller.hide();
+        }
+        std::thread::sleep(std::time::Duration::from_millis(160));
+
+        let mut app_cache_dir_path = cache_dir().expect("Get Cache Dir Failed");
+        app_cache_dir_path.push(&app_handle.config().tauri.bundle.identifier);
+        if !app_cache_dir_path.exists() {
+            let _ = fs::create_dir_all(&app_cache_dir_path);
+        }
+        app_cache_dir_path.push("pot_screenshot_cut.png");
+        let path = app_cache_dir_path.to_string_lossy().replace("\\\\?\\", "");
+
+        let ok = std::process::Command::new("/usr/sbin/screencapture")
+            .arg("-i")
+            .arg("-r")
+            .arg(path)
+            .status()
+            .map(|s| s.success())
+            .unwrap_or(false);
+
+        if let Some(caller) = app_handle.get_window(&caller_label) {
+            let _ = caller.show();
+            let _ = caller.set_focus();
+            if ok {
+                let ev = if caller_label == "translate" {
+                    "append_image_translate"
+                } else {
+                    "append_image"
+                };
+                let _ = caller.emit(ev, "");
+            }
+        }
+    });
+}
+
 pub fn ocr_translate() {
     #[cfg(target_os = "macos")]
     {

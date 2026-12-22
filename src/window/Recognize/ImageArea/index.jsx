@@ -6,21 +6,27 @@ import { MdContentCopy } from 'react-icons/md';
 import { useTranslation } from 'react-i18next';
 import { invoke } from '@tauri-apps/api';
 import { atom, useAtom } from 'jotai';
+import { nanoid } from 'nanoid';
 
 import { useConfig } from '../../../hooks';
 
 export const base64Atom = atom('');
-let unlisten = null;
+export const imageEventAtom = atom({ base64: '', append: false, seq: '' });
 
 export default function ImageArea() {
     const [hideWindow] = useConfig('recognize_hide_window', false);
     const [base64, setBase64] = useAtom(base64Atom);
+    const [, setImageEvent] = useAtom(imageEventAtom);
     const imgRef = useRef();
+    const hideWindowRef = useRef(hideWindow);
+    hideWindowRef.current = hideWindow;
     const { t } = useTranslation();
-    const load_img = () => {
+
+    const loadImg = (append = false) => {
         invoke('get_base64').then((v) => {
             setBase64(v);
-            if (hideWindow) {
+            setImageEvent({ base64: v, append, seq: nanoid() });
+            if (hideWindowRef.current && !append) {
                 appWindow.hide();
             } else {
                 appWindow.show();
@@ -29,19 +35,26 @@ export default function ImageArea() {
         });
     };
 
+    const initializedRef = useRef(false);
     useEffect(() => {
-        if (hideWindow !== null) {
-            load_img();
-            if (unlisten) {
-                unlisten.then((f) => {
-                    f();
-                });
-            }
-            unlisten = listen('new_image', (_) => {
-                load_img();
-            });
+        if (!initializedRef.current && hideWindow !== null) {
+            initializedRef.current = true;
+            loadImg(false);
         }
     }, [hideWindow]);
+
+    useEffect(() => {
+        const unlistenNew = listen('new_image', () => {
+            loadImg(false);
+        });
+        const unlistenAppend = listen('append_image', () => {
+            loadImg(true);
+        });
+        return () => {
+            unlistenNew.then((f) => f());
+            unlistenAppend.then((f) => f());
+        };
+    }, []);
 
     return (
         <Card
@@ -66,10 +79,12 @@ export default function ImageArea() {
                         size='sm'
                         variant='light'
                         onPress={async () => {
-                            await invoke('copy_img', {
-                                width: imgRef.current.naturalWidth,
-                                height: imgRef.current.naturalHeight,
-                            });
+                            if (imgRef.current) {
+                                await invoke('copy_img', {
+                                    width: imgRef.current.naturalWidth,
+                                    height: imgRef.current.naturalHeight,
+                                });
+                            }
                         }}
                     >
                         <MdContentCopy className='text-[16px]' />
