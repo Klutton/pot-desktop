@@ -113,6 +113,7 @@
                 "edit_preset": "编辑提示词",
                 "preset_name": "类型名称",
                 "preset_name_placeholder": "例如：学术精翻 / 代码注释 / 英文润色",
+                "keep_target_language": "始终按目标语言输出（原文与目标同语种时不切第二语言）",
                 "current_default": "当前默认",
                 "set_default": "设为默认",
                 "reset_defaults": "恢复默认预设",

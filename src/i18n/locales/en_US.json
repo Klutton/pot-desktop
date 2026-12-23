@@ -113,6 +113,7 @@
                 "edit_preset": "Edit Preset",
                 "preset_name": "Preset Name",
                 "preset_name_placeholder": "e.g., Academic / Code Comments / Polish",
+                "keep_target_language": "Always output in Target Language (disable auto-swap to secondary language)",
                 "current_default": "Default",
                 "set_default": "Set Default",
                 "reset_defaults": "Reset Defaults",

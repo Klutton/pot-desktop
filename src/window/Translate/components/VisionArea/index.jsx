@@ -59,6 +59,7 @@ export default function VisionArea(props) {
     const detectLanguage = useAtomValue(detectLanguageAtom);
 
     const [appFontSize] = useConfig('app_font_size', 16);
+    const [translateSecondLanguage] = useConfig('translate_second_language', 'en');
     const [promptPresets] = useConfig(PROMPT_PRESETS_CONFIG_KEY, DEFAULT_PROMPT_PRESETS);
     const [activePromptId, setActivePromptId] = useConfig(ACTIVE_PROMPT_CONFIG_KEY, 'joke');
     const [localPromptId, setLocalPromptId] = useState(null);
@@ -103,12 +104,17 @@ export default function VisionArea(props) {
         setHide(false);
 
         const cfg = serviceInstanceConfigMap[activeVisionKey] ?? {};
+        const keepTargetLang = Boolean(activePreset.keepTargetLanguage) || activePreset.id === 'joke';
+        let effectiveTargetLang = targetLanguage || 'zh_cn';
+        if (!keepTargetLang && (sourceLanguage || 'auto') === 'auto' && effectiveTargetLang === detectLanguage) {
+            effectiveTargetLang = translateSecondLanguage || 'en';
+        }
         try {
             const output = await visionService.analyzeImages(
                 attachedImages.map((item) => item.base64),
                 draftText,
                 sourceLanguage || 'auto',
-                targetLanguage || 'zh_cn',
+                effectiveTargetLang,
                 {
                     config: cfg,
                     detect: detectLanguage || 'auto',
@@ -133,7 +139,7 @@ export default function VisionArea(props) {
         if (visionRequest > 0 && attachedImages.length > 0 && promptPresets !== null && activePromptId !== null) {
             runVision();
         }
-    }, [visionRequest, activeVisionKey, activePreset.id]);
+    }, [visionRequest, activeVisionKey, activePreset.id, sourceLanguage, targetLanguage]);
 
     if (visionRequest === 0 || attachedImages.length === 0) {
         return null;

@@ -1,4 +1,4 @@
-import { Button, Card, CardBody, CardFooter, ButtonGroup, Chip, Tooltip, Spacer, Spinner } from '@nextui-org/react';
+import { Button, Card, CardBody, CardFooter, Chip, Tooltip, Spacer, Spinner } from '@nextui-org/react';
 import React, { useEffect, useRef, useState } from 'react';
 import { writeText } from '@tauri-apps/api/clipboard';
 import { HiOutlineVolumeUp, HiTranslate } from 'react-icons/hi';
@@ -284,14 +284,15 @@ export default function SourceArea(props) {
                     />
                 </CardBody>
 
-                <CardFooter className='bg-content1 rounded-none rounded-b-[10px] flex justify-between items-center px-[10px] py-[5px] gap-1'>
-                    <div className='flex items-center justify-start min-w-0'>
-                        <ButtonGroup className='mr-[4px]'>
+                <CardFooter className='bg-content1 rounded-none rounded-b-[10px] flex flex-wrap justify-between items-center px-[8px] py-[6px] gap-x-2 gap-y-1.5'>
+                    <div className='flex items-center gap-1 min-w-0'>
+                        <div className='flex items-center gap-0.5'>
                             <Tooltip content={t('translate.speak')}>
                                 <Button
                                     isIconOnly
                                     variant='light'
                                     size='sm'
+                                    className='w-[26px] min-w-[26px] h-[26px]'
                                     onPress={() => {
                                         handleSpeak().catch((e) => {
                                             toast.error(e.toString(), { style: toastStyle });
@@ -306,6 +307,7 @@ export default function SourceArea(props) {
                                     isIconOnly
                                     variant='light'
                                     size='sm'
+                                    className='w-[26px] min-w-[26px] h-[26px]'
                                     onPress={() => writeText(sourceText)}
                                 >
                                     <MdContentCopy className='text-[16px]' />
@@ -316,6 +318,7 @@ export default function SourceArea(props) {
                                     isIconOnly
                                     variant='light'
                                     size='sm'
+                                    className='w-[26px] min-w-[26px] h-[26px]'
                                     onPress={() => {
                                         const newText = sourceText.replace(/\-\s+/g, '').replace(/\s+/g, ' ');
                                         updateText(newText);
@@ -325,21 +328,12 @@ export default function SourceArea(props) {
                                     <MdSmartButton className='text-[16px]' />
                                 </Button>
                             </Tooltip>
-                            <Tooltip content={t('translate.append_screenshot')}>
-                                <Button
-                                    isIconOnly
-                                    variant='light'
-                                    size='sm'
-                                    onPress={triggerAppendScreenshot}
-                                >
-                                    <MdAddAPhoto className='text-[16px]' />
-                                </Button>
-                            </Tooltip>
                             <Tooltip content={t('common.clear')}>
                                 <Button
                                     variant='light'
                                     size='sm'
                                     isIconOnly
+                                    className='w-[26px] min-w-[26px] h-[26px]'
                                     isDisabled={sourceText === '' && attachedImages.length === 0}
                                     onPress={() => {
                                         updateText('');
@@ -352,26 +346,26 @@ export default function SourceArea(props) {
                                     <LuDelete className='text-[16px]' />
                                 </Button>
                             </Tooltip>
-                        </ButtonGroup>
+                        </div>
                         {ocrLoading ? (
                             <Spinner size='sm' />
                         ) : (
                             detectLanguage !== '' && (
-                                <Chip size='sm' color='secondary' variant='dot' className='my-auto'>
+                                <Chip size='sm' color='secondary' variant='dot' className='my-auto h-[22px] text-[11px]'>
                                     {t(`languages.${detectLanguage}`)}
                                 </Chip>
                             )
                         )}
                     </div>
-                    <div className='flex items-center gap-1 shrink-0'>
+                    <div className='flex items-center gap-1.5 ml-auto shrink-0'>
                         {attachedImages.length > 0 && (
                             <Tooltip content={t('translate.vision_analyze_tip')}>
                                 <Button
                                     size='sm'
                                     color='secondary'
                                     variant='flat'
-                                    className='h-[26px] min-w-0 px-2 text-[12px]'
-                                    startContent={<MdImageSearch className='text-[15px]' />}
+                                    className='h-[26px] px-2.5 text-[12px] shrink-0 whitespace-nowrap'
+                                    startContent={<MdImageSearch className='text-[15px] shrink-0' />}
                                     onPress={() => setVisionRequest((n) => n + 1)}
                                 >
                                     {t('translate.vision_analyze')}
@@ -383,8 +377,8 @@ export default function SourceArea(props) {
                                 size='sm'
                                 color='primary'
                                 variant='flat'
-                                className='h-[26px] min-w-0 px-2 text-[12px]'
-                                startContent={<HiTranslate className='text-[15px]' />}
+                                className='h-[26px] px-2.5 text-[12px] shrink-0 whitespace-nowrap'
+                                startContent={<HiTranslate className='text-[15px] shrink-0' />}
                                 isDisabled={sourceText.trim() === ''}
                                 onPress={() => {
                                     detect_language(sourceText).then(() => syncSourceText(sourceText));

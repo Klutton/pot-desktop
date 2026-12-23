@@ -4,6 +4,7 @@ import {
     Button,
     Chip,
     Input,
+    Switch,
     Textarea,
     Spacer,
     Modal,
@@ -47,6 +48,7 @@ export default function Prompts() {
             id: nanoid(8),
             isNew: true,
             name: '',
+            keepTargetLanguage: false,
             promptList: [
                 {
                     role: 'system',
@@ -64,6 +66,7 @@ export default function Prompts() {
             id: preset.id,
             isNew: false,
             name: preset.name,
+            keepTargetLanguage: Boolean(preset.keepTargetLanguage) || preset.id === 'joke',
             promptList: preset.promptList.map((p) => ({ ...p })),
         });
         onOpen();
@@ -84,6 +87,7 @@ export default function Prompts() {
         const nextItem = {
             id: editing.id,
             name: trimmedName,
+            keepTargetLanguage: Boolean(editing.keepTargetLanguage),
             promptList: cleanedList,
         };
 
@@ -230,6 +234,16 @@ export default function Prompts() {
                                             }}
                                             onValueChange={(v) => setEditing({ ...editing, name: v })}
                                         />
+                                        <Switch
+                                            size='sm'
+                                            isSelected={Boolean(editing.keepTargetLanguage)}
+                                            onValueChange={(v) => setEditing({ ...editing, keepTargetLanguage: v })}
+                                            classNames={{
+                                                base: 'flex flex-row-reverse justify-between w-full max-w-full mt-1',
+                                            }}
+                                        >
+                                            <span className='text-sm'>{t('config.prompts.keep_target_language')}</span>
+                                        </Switch>
                                         <Spacer y={1} />
                                         <p className='text-xs text-default-500'>
                                             {t('services.translate.openai.prompt_description')}

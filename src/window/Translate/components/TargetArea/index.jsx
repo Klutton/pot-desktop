@@ -186,8 +186,10 @@ export default function TargetArea(props) {
 
         const LanguageEnum = service.Language;
         if (sourceLanguage in LanguageEnum && targetLanguage in LanguageEnum) {
+            const keepTargetLang =
+                translateServiceName === 'openai' && (Boolean(activePreset.keepTargetLanguage) || activePreset.id === 'joke');
             let newTargetLanguage = targetLanguage;
-            if (sourceLanguage === 'auto' && targetLanguage === detectLanguage) {
+            if (!keepTargetLang && sourceLanguage === 'auto' && targetLanguage === detectLanguage) {
                 newTargetLanguage = translateSecondLanguage;
             }
             setIsLoading(true);
@@ -263,8 +265,9 @@ export default function TargetArea(props) {
     };
 
     const handleSpeak = () => {
+        const keepTargetLang = isLlmService && (Boolean(activePreset.keepTargetLanguage) || activePreset.id === 'joke');
         let speakLang = targetLanguage;
-        if (sourceLanguage === 'auto' && targetLanguage === detectLanguage) {
+        if (!keepTargetLang && sourceLanguage === 'auto' && targetLanguage === detectLanguage) {
             speakLang = translateSecondLanguage;
         }
         speak(result, speakLang);
