@@ -146,7 +146,7 @@
                 "title": "服务设置",
                 "translate": "翻译",
                 "recognize": "识图模型 (Vision)",
-                "vision_description": "截图提取纯文本始终默认使用免费离线的 Windows 系统 OCR。此处仅用于配置可选的多模态视觉模型，当纯文字无法表达表情包、图片梗或公式时，在翻译窗点击「识图解析」才会调用。",
+                "vision_description": "截图提取纯文本始终默认使用内置离线的 RapidOCR (PP-OCRv5)，支持中英日混排与深色界面。此处仅用于配置可选的多模态视觉模型，当纯文字无法表达表情包、图片梗或公式时，在翻译窗点击「识图解析」才会调用。",
                 "collection": "生词本",
                 "least": "请至少保留一个",
                 "add_builtin_service": "添加服务",
@@ -173,7 +173,7 @@
                 "github": "GitHub",
                 "view_log": "查看日志",
                 "view_config": "查看配置目录",
-                "subtitle": "精简维护版（支持 OpenAI 兼容 LLM、学术翻译与多模态 OCR）"
+                "subtitle": "精简维护版（内置离线 RapidOCR PP-OCRv5、OpenAI 兼容 LLM 与多模态识图）"
             }
         },
         "services": {
@@ -251,7 +251,7 @@
             "vision_analyze": "识图解析",
             "vision_analyze_tip": "把已截原图直接发给多模态视觉模型解析（适合表情包/图片梗/公式）",
             "vision_not_configured": "尚未配置视觉模型：请到「偏好设置 → 服务设置 → 识图模型 (Vision)」添加支持传图的模型（如 Gemini / GPT-4o-mini / Qwen-VL）。",
-            "ocr_edit_placeholder": "已通过本地 OCR 提取文字，可自由编辑或继续「追加截图」，完成后点「翻译」或「识图解析」…",
+            "ocr_edit_placeholder": "已通过内置 RapidOCR (PP-OCRv5) 提取文字，可自由编辑或继续追加截图，完成后点「翻译」或「识图解析」…",
             "images_unit": "图"
         }
     }

@@ -10,7 +10,6 @@ export default function Translate() {
     const [sourceLanguage, setSourceLanguage] = useConfig('translate_source_language', 'auto');
     const [targetLanguage, setTargetLanguage] = useConfig('translate_target_language', 'zh_cn');
     const [secondLanguage, setSecondLanguage] = useConfig('translate_second_language', 'en');
-    const [recognizeLanguage, setRecognizeLanguage] = useConfig('recognize_language', 'auto');
     const [screenshotAutoTranslate, setScreenshotAutoTranslate] = useConfig('screenshot_auto_translate', false);
     const [autoCopy, setAutoCopy] = useConfig('translate_auto_copy', 'disable');
     const [incrementalTranslate, setIncrementalTranslate] = useConfig('incremental_translate', false);
@@ -82,26 +81,6 @@ export default function Translate() {
                                     className='max-h-[50vh] overflow-y-auto'
                                     onAction={(key) => setSecondLanguage(key)}
                                 >
-                                    {languageList.map((item) => (
-                                        <DropdownItem key={item}>{t(`languages.${item}`)}</DropdownItem>
-                                    ))}
-                                </DropdownMenu>
-                            </Dropdown>
-                        )}
-                    </div>
-                    <div className='config-item'>
-                        <h3 className='my-auto mx-0'>{t('config.translate.recognize_language')}</h3>
-                        {recognizeLanguage !== null && (
-                            <Dropdown>
-                                <DropdownTrigger>
-                                    <Button variant='bordered'>{t(`languages.${recognizeLanguage}`)}</Button>
-                                </DropdownTrigger>
-                                <DropdownMenu
-                                    aria-label='recognize language'
-                                    className='max-h-[50vh] overflow-y-auto'
-                                    onAction={(key) => setRecognizeLanguage(key)}
-                                >
-                                    <DropdownItem key='auto'>{t('languages.auto')}</DropdownItem>
                                     {languageList.map((item) => (
                                         <DropdownItem key={item}>{t(`languages.${item}`)}</DropdownItem>
                                     ))}

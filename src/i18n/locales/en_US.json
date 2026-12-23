@@ -146,7 +146,7 @@
                 "title": "Service Settings",
                 "translate": "Translate",
                 "recognize": "Vision LLM",
-                "vision_description": "Plain-text extraction always uses built-in offline System OCR automatically. Configure an optional multimodal Vision model here only for when you click 'Vision Analyze' on meme/sticker/formula screenshots.",
+                "vision_description": "Plain-text extraction always uses built-in offline RapidOCR (PP-OCRv5) with high CJK/English accuracy. Configure an optional multimodal Vision model here only for when you click 'Vision Analyze' on meme/sticker/formula screenshots.",
                 "collection": "Collection",
                 "least": "Please keep at least one",
                 "add_builtin_service": "Add Service",
@@ -173,7 +173,7 @@
                 "github": "GitHub",
                 "view_log": "View Log",
                 "view_config": "Open Config Folder",
-                "subtitle": "Slim edition (OpenAI-compatible LLM, academic translation & Vision OCR)"
+                "subtitle": "Slim edition (Built-in offline RapidOCR PP-OCRv5, OpenAI-compatible LLM & Vision)"
             }
         },
         "services": {
@@ -251,7 +251,7 @@
             "vision_analyze": "Vision Analyze",
             "vision_analyze_tip": "Send attached screenshot(s) directly to Vision LLM (great for memes, stickers, formulas)",
             "vision_not_configured": "No Vision LLM configured yet. Add one under Preferences -> Service -> Vision LLM (e.g., Gemini / GPT-4o-mini / Qwen-VL).",
-            "ocr_edit_placeholder": "Text extracted via offline OCR. Edit or append more screenshots, then click Translate or Vision Analyze…",
+            "ocr_edit_placeholder": "Text extracted via built-in RapidOCR (PP-OCRv5). Edit or append more screenshots, then click Translate or Vision Analyze…",
             "images_unit": "img"
         }
     }
