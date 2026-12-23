@@ -5,9 +5,7 @@
             "iconAsTemplate": true
         },
         "bundle": {
-            "resources": [
-                "resources/*"
-            ],
+            "resources": [],
             "icon": [
                 "icons_mac/32x32.png",
                 "icons_mac/128x128.png",

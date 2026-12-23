@@ -1,6 +1,6 @@
 [package]
 name = "pot"
-version = "3.0.7"
+version = "3.1.0"
 description = "Pot Lite - Slim Desktop Translator & RapidOCR"
 authors = ["pot-app"]
 license = "GPL-3.0-only"

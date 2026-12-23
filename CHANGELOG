@@ -1,10 +1,9 @@
-## 3.0.7 (2025-5-10)
+## v3.1.0 (Pot Lite)
 
-### New feature:
+### Highlights
 
--   signed macOS app
-
-### Bugs fixed:
-
--   fix screenshot on macOS
--   rm tray click event on macOS
+- **Embedded Offline RapidOCR (PP-OCRv5)**: Statically embeds PaddleOCR PP-OCRv5 det/rec + PP-OCRv4 cls ONNX models and ONNX Runtime into a single self-contained binary (zero external DLLs), with reading-order line clustering and icon/sticker noise filtering for high-accuracy dark-mode & CJK/English screenshot OCR.
+- **Unified Screenshot OCR & Vision Workflow**: Merged separate Recognize and Screenshot Translate flows into one Translate window supporting multi-screenshot appending, editable OCR text before translating, and an on-demand **Vision Analyze (识图解析)** card for multimodal LLMs (memes, formulas, complex chats).
+- **Prompt Presets System (`/prompts`)**: Dedicated Prompt Presets configuration (includes `学术精翻`, `日常快翻`, `单词详解`, and `笑点解析`), quick-switcher pill in the translate popup header, and `keepTargetLanguage` support so explanation prompts always respond in the configured target language.
+- **Markdown Rendering**: Full GFM Markdown rendering (`react-markdown` + `remark-gfm` + `remark-breaks`) for dictionary explanations, tables, lists, and structured LLM output.
+- **Slimmed & Fixed Translation Sources**: Retained and repaired OpenAI-compatible LLM (proxy-aware Rust SSE streaming, URL normalization, `<think>` stripping), Google Translate (clean 429 handling), DeepL (official API / DeepLX), and Tencent TMT; replaced dead Lingva TTS with native Web Speech API; removed 17 dead/unmaintained sources, plugin/updater/cloud-backup bloat, and heavy language-detection models.
